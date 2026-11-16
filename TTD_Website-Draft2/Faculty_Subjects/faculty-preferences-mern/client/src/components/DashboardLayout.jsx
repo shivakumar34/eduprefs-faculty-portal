@@ -123,7 +123,7 @@ export function DashboardLayout({ children }) {
       </aside>
 
       {/* Main Content Area */}
-      <main className="flex-1 flex flex-col h-screen overflow-hidden relative z-10">
+      <main className="flex-1 flex flex-col h-screen overflow-hidden relative z-50">
         
         {/* Header */}
         <header className="h-16 min-h-[4rem] flex items-center justify-between px-6 bg-white border-b border-slate-200/60 shadow-sm z-30">
