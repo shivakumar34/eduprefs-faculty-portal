@@ -204,7 +204,7 @@ export const buildPreferenceWorkbook = ({
   const sw = wb.addWorksheet('Subject-wise');
   styleHeader(
     sw.addRow([
-      'S.No', 'Code', 'Subject', 'Program', 'Sem', 'Type',
+      'S.No', 'Code', 'Subject', 'Program', 'Sem', 'Type', 'Offered to',
       '1st Preference', '2nd Preference', '3rd Preference', 'Other (4th+)',
       'Total opted', 'Currently allocated', 'Final allocation (fill)',
     ])
@@ -213,13 +213,14 @@ export const buildPreferenceWorkbook = ({
     const b = bucket.get(String(s._id));
     sw.addRow([
       i + 1, s.code, s.name, s.program, s.semesterNumber ?? '', subjectType(s),
+      (s.offeredTo || []).join(', '),
       names(b[1]), names(b[2]), names(b[3]), namesWithRank(b.other),
       b[1].length + b[2].length + b[3].length + b.other.length,
       (allocatedBySubject.get(String(s._id)) || []).map(facultyLabel).join('\n'),
       '',
     ]);
   });
-  finishSheet(sw, 1, [6, 12, 36, 12, 6, 18, 34, 34, 34, 28, 11, 30, 26]);
+  finishSheet(sw, 1, [6, 12, 36, 12, 6, 18, 16, 34, 34, 34, 28, 11, 30, 26]);
 
   // ================= Faculty-wise =================
   const fw = wb.addWorksheet('Faculty-wise');

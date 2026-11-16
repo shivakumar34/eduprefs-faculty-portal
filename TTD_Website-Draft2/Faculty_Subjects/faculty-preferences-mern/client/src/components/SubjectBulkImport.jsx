@@ -6,6 +6,7 @@ import { Button } from './ui/button';
 import { Badge } from './ui/badge';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from './ui/card';
 import { parseScheme, buildSubjects } from '../utils/schemeParser';
+import { parseDeptList } from '../utils/departments';
 import { downloadSubjectTemplate, subjectsFromSheet, markExisting, toPayload } from '../utils/subjectImport';
 
 const inputCls = 'w-full rounded border border-slate-300 bg-white px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-indigo-400';
@@ -199,6 +200,7 @@ export default function SubjectBulkImport({ existingSubjects, onClose, onImporte
                     <th className="p-2 w-20">Credits</th>
                     <th className="p-2 w-36">Type</th>
                     <th className="p-2 w-44">PE group</th>
+                    <th className="p-2 w-36">Offered to</th>
                     <th className="p-2 w-56">Notes</th>
                   </tr>
                 </thead>
@@ -240,6 +242,14 @@ export default function SubjectBulkImport({ existingSubjects, onClose, onImporte
                         ) : (
                           <span className="text-slate-300">-</span>
                         )}
+                      </td>
+                      <td className="p-2">
+                        <input
+                          className={inputCls}
+                          placeholder="e.g. EEE, ECE"
+                          value={(r.offeredTo || []).join(', ')}
+                          onChange={(e) => update(i, { offeredTo: parseDeptList(e.target.value) })}
+                        />
                       </td>
                       <td className="p-2 space-x-1">
                         {r.notes.map((n) => (

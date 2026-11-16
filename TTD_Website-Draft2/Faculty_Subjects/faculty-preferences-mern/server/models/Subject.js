@@ -48,6 +48,11 @@ const subjectSchema = new mongoose.Schema(
       trim: true,
       default: '',
     },
+    // Other departments this course is taught to (e.g. EEE, Biotechnology). Empty = IT only.
+    offeredTo: {
+      type: [{ type: String, trim: true }],
+      default: [],
+    },
     projectWork: {
       type: Boolean,
       default: false,

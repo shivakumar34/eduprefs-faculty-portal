@@ -1,3 +1,4 @@
+import { parseDeptList } from './departments.js';
 import * as XLSX from 'xlsx';
 import { normTitle } from './schemeParser.js';
 
@@ -10,17 +11,18 @@ export const TEMPLATE_HEADERS = [
   'Type (Core / Professional Elective / Project Work)',
   'PE Group (electives only)',
   'Description',
+  'Offered To (other departments, comma separated)',
 ];
 
 export const downloadSubjectTemplate = () => {
   const rows = [
     TEMPLATE_HEADERS,
-    ['22ITC30N', 'Big Data Analytics and Applications & Lab', 4.5, 6, 'B.E/B.Tech', 'Core', '', 'Lab code: 22ITC31N'],
-    ['22ITE17', 'Serverless Computing', 3, 6, 'B.E/B.Tech', 'Professional Elective', 'Professional Elective - 3', ''],
-    ['22ITC15', 'Mini Project II', 1, 6, 'B.E/B.Tech', 'Project Work', '', ''],
+    ['22ITC30N', 'Big Data Analytics and Applications & Lab', 4.5, 6, 'B.E/B.Tech', 'Core', '', 'Lab code: 22ITC31N', ''],
+    ['22ITE17', 'Serverless Computing', 3, 6, 'B.E/B.Tech', 'Professional Elective', 'Professional Elective - 3', '', ''],
+    ['22ITC15', 'Mini Project II', 1, 6, 'B.E/B.Tech', 'Project Work', '', '', 'EEE, Biotechnology'],
   ];
   const ws = XLSX.utils.aoa_to_sheet(rows);
-  ws['!cols'] = [{ wch: 12 }, { wch: 44 }, { wch: 8 }, { wch: 16 }, { wch: 28 }, { wch: 44 }, { wch: 28 }, { wch: 28 }];
+  ws['!cols'] = [{ wch: 12 }, { wch: 44 }, { wch: 8 }, { wch: 16 }, { wch: 28 }, { wch: 44 }, { wch: 28 }, { wch: 28 }, { wch: 36 }];
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Subjects');
   XLSX.writeFile(wb, 'Subjects_Import_Template.xlsx');
@@ -46,6 +48,7 @@ export const subjectsFromSheet = async (file) => {
     type: findCol(headers, 'type'),
     pe: findCol(headers, 'pe group', 'group'),
     desc: findCol(headers, 'desc'),
+    dept: findCol(headers, 'offered', 'department'),
   };
   const warnings = [];
   if (col.code < 0 || col.name < 0) {
@@ -76,6 +79,7 @@ export const subjectsFromSheet = async (file) => {
       peGroupName,
       projectWork: /project/i.test(type),
       description: String(r[col.desc] ?? '').trim(),
+      offeredTo: col.dept >= 0 ? parseDeptList(r[col.dept]) : [],
       notes,
       selected: notes.length === 0,
       sourceRow: { page: `row ${i + 2}` },
@@ -119,4 +123,5 @@ export const toPayload = (s) => ({
   peGroupName: s.peGroupName,
   projectWork: s.projectWork,
   description: s.description,
+  offeredTo: Array.isArray(s.offeredTo) ? s.offeredTo : [],
 });

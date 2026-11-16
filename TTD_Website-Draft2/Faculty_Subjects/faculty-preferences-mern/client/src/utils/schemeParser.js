@@ -1,3 +1,4 @@
+import { DEPT_CODE_LABEL } from './departments.js';
 // Reads a CBIT-style "Scheme of Instruction" PDF (as positioned text items) into subjects.
 // Pure functions - no DOM or pdf.js imports - so they can be unit tested in Node.
 //
@@ -272,6 +273,7 @@ export const buildSubjects = (parsed, options = {}) => {
     } else if (!itDepartments.includes(dept)) {
       s.selected = false;
       s.notes.push(`Offered by another department (${dept})`);
+      s.offeredTo = [DEPT_CODE_LABEL[dept] || dept];
     }
     out.push(s);
   });

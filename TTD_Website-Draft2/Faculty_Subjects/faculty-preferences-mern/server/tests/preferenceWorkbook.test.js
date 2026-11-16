@@ -58,16 +58,16 @@ test('subject-wise: 1st/2nd/3rd preference columns, seniority order, allocation 
   const ws = (await build()).getWorksheet('Subject-wise');
   const rows = rowsOf(ws);
   const psp = rows.find((r) => r[1] === 'PSP01');
-  // 0-based: 0 S.No, 1 Code, 2 Subject, 3 Program, 4 Sem, 5 Type, 6 1st, 7 2nd, 8 3rd, 9 Other, 10 Total, 11 Allocated
+  // 0-based: 0 S.No, 1 Code, 2 Subject, 3 Program, 4 Sem, 5 Type, 6 Offered to, 7 1st, 8 2nd, 9 3rd, 10 Other, 11 Total, 12 Allocated
   assert.ok(psp, 'PSP01 row exists');
-  const first = psp[6];
+  const first = psp[7];
   assert.ok(first.indexOf('Ramesh Babu') < first.indexOf('Harish Goud'), 'Associate listed before Assistant');
-  assert.match(psp[7], /Ramakrishna/); // 2nd preference
-  assert.equal(psp[10], 3);
+  assert.match(psp[8], /Ramakrishna/); // 2nd preference
+  assert.equal(psp[11], 3);
   const cloud = rows.find((r) => r[1] === '22ITE101');
-  assert.match(cloud[11], /Harish Goud/); // currently allocated
+  assert.match(cloud[12], /Harish Goud/); // currently allocated
   const ge = rows.find((r) => r[1] === '22ADE14');
-  assert.match(ge[9], /Harish Goud.*\[5th\]/); // rank > 3 goes to "Other"
+  assert.match(ge[10], /Harish Goud.*\[5th\]/); // rank > 3 goes to "Other"
 });
 
 test('faculty-wise: groups by program+semester, flags pending and skips non-teaching staff', async () => {

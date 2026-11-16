@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { DashboardLayout } from '../../components/DashboardLayout';
 import api from '../../utils/api';
+import { DEPARTMENT_OPTIONS, parseDeptList } from '../../utils/departments';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../../components/ui/card';
 import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
@@ -32,6 +33,7 @@ const AdminSubjectsPage = () => {
     professionalElective: false,
     peGroupName: '',
     projectWork: false,
+    offeredTo: [],
   });
   const [peGroups, setPeGroups] = useState({}); // { semesterNumber: ['PE1', 'PE2', ...] }
   const [showNewPeInput, setShowNewPeInput] = useState(false);
@@ -102,6 +104,7 @@ const AdminSubjectsPage = () => {
       professionalElective: Boolean(subject.professionalElective),
       peGroupName: subject.peGroupName || '',
       projectWork: Boolean(subject.projectWork),
+      offeredTo: Array.isArray(subject.offeredTo) ? subject.offeredTo : [],
     });
     setShowNewPeInput(false);
     setNewPeGroupName('');
@@ -134,6 +137,7 @@ const AdminSubjectsPage = () => {
       professionalElective: false,
       peGroupName: '',
       projectWork: false,
+      offeredTo: [],
     });
     setShowNewPeInput(false);
     setNewPeGroupName('');
@@ -369,7 +373,14 @@ const AdminSubjectsPage = () => {
                               )}
                             </td>
                             <td className="px-4 py-3 hidden md:table-cell text-slate-500 truncate max-w-[200px]">
-                              {subject.description || '-'}
+                              {Array.isArray(subject.offeredTo) && subject.offeredTo.length > 0 && (
+                                <span className="mr-1">
+                                  {subject.offeredTo.map((d) => (
+                                    <Badge key={d} variant="outline" className="mr-1 text-indigo-600 border-indigo-300 bg-indigo-50/60 text-[10px]">{d}</Badge>
+                                  ))}
+                                </span>
+                              )}
+                              {subject.description || (subject.offeredTo?.length ? '' : '-')}
                             </td>
                             <td className="px-4 py-3 text-right">
                               <div className="flex items-center justify-end gap-2">
@@ -618,6 +629,43 @@ const AdminSubjectsPage = () => {
                       ⚠️ Please select a semester number first to assign a PE group name.
                     </div>
                   )}
+
+                  <div className="space-y-2">
+                    <Label>Also offered to other departments</Label>
+                    <div className="flex flex-wrap gap-2">
+                      {[...DEPARTMENT_OPTIONS, ...(formData.offeredTo || []).filter((d) => !DEPARTMENT_OPTIONS.includes(d))].map((d) => {
+                        const on = (formData.offeredTo || []).includes(d);
+                        return (
+                          <button
+                            type="button"
+                            key={d}
+                            onClick={() =>
+                              setFormData({
+                                ...formData,
+                                offeredTo: on ? formData.offeredTo.filter((x) => x !== d) : [...(formData.offeredTo || []), d],
+                              })
+                            }
+                            className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors ${on ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'}`}
+                          >
+                            {d}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <Input
+                      placeholder="Another department? Type it and press Enter"
+                      onKeyDown={(e) => {
+                        if (e.key !== 'Enter') return;
+                        e.preventDefault();
+                        const extra = parseDeptList(e.currentTarget.value);
+                        if (extra.length) {
+                          setFormData({ ...formData, offeredTo: [...new Set([...(formData.offeredTo || []), ...extra])] });
+                          e.currentTarget.value = '';
+                        }
+                      }}
+                    />
+                    <p className="text-xs text-slate-400">Leave empty if the subject is for IT only. Shown in the HOD workbook.</p>
+                  </div>
 
                   <div className="space-y-2">
                     <Label htmlFor="description">Description</Label>
