@@ -71,13 +71,14 @@ const AdminSubjectsPage = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setIsSubmitting(true);
+    const payload = { ...formData, credits: Number(formData.credits) };
 
     try {
       if (editingSubject) {
-        await api.put(`/subjects/${editingSubject._id}`, formData);
+        await api.put(`/subjects/${editingSubject._id}`, payload);
         toast.success('Subject updated successfully!');
       } else {
-        await api.post('/subjects', formData);
+        await api.post('/subjects', payload);
         toast.success('Subject created successfully!');
       }
 
@@ -454,9 +455,10 @@ const AdminSubjectsPage = () => {
                         id="credits"
                         type="number"
                         value={formData.credits}
-                        onChange={(e) => setFormData({ ...formData, credits: parseInt(e.target.value) || '' })}
+                        onChange={(e) => setFormData({ ...formData, credits: e.target.value })}
                         min="1"
                         max="10"
+                        step="0.5"
                         required
                       />
                     </div>
