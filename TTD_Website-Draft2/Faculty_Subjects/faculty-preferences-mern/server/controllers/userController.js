@@ -4,6 +4,8 @@ import Preference from '../models/Preference.js';
 import PreferenceForm from '../models/PreferenceForm.js';
 import bcrypt from 'bcryptjs';
 
+const DEFAULT_PASSWORD = process.env.DEFAULT_TEACHER_PASSWORD || 'cbitit@123';
+
 // @desc    Create teacher (Admin only)
 // @route   POST /api/users/create-teacher
 // @access  Private/Admin
@@ -39,7 +41,7 @@ export const createTeacher = async (req, res, next) => {
       designation,
       phone,
       role: 'teacher',
-      password: password || 'temp123', // Default temp password
+      password: password || DEFAULT_PASSWORD, // Default password, changed on first login
       isFirstLogin: !password, // If admin didn't set password, mark as first login
     };
 
@@ -322,7 +324,7 @@ export const bulkUploadTeachers = async (req, res, next) => {
           designation: designation || '',
           phone: phone || '',
           role: 'teacher',
-          password: password || 'temp123',
+          password: password || DEFAULT_PASSWORD,
           isFirstLogin: !password,
         };
 
@@ -353,6 +355,23 @@ export const bulkUploadTeachers = async (req, res, next) => {
       errorCount: results.errors.length,
       data: results,
     });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Reset every teacher who has not yet set their own password back to the default password
+// @route   POST /api/users/reset-default-passwords
+// @access  Private/Admin
+export const resetDefaultPasswords = async (req, res, next) => {
+  try {
+    const teachers = await User.find({ role: 'teacher', isFirstLogin: true });
+    for (const t of teachers) {
+      t.password = DEFAULT_PASSWORD;
+      t.isFirstLogin = true;
+      await t.save();
+    }
+    res.status(200).json({ success: true, count: teachers.length });
   } catch (error) {
     next(error);
   }

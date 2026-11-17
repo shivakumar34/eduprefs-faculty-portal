@@ -334,6 +334,26 @@ const AdminTeachersPage = () => {
               <CardDescription>Upload multiple teachers at once via Excel</CardDescription>
             </CardHeader>
             <CardContent className="p-6">
+              <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-4">
+                <p className="text-sm text-amber-800 mb-3">
+                  Faculty who have not set their own password yet can be reset to the default password (cbitit@123). Faculty who already changed their password are not touched.
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={async () => {
+                    if (!window.confirm('Reset the password of every faculty who has not set their own password yet to the default (cbitit@123)?')) return;
+                    try {
+                      const res = await api.post('/users/reset-default-passwords');
+                      toast.success(`Default password applied to ${res.data.count} faculty`);
+                    } catch (err) {
+                      toast.error(err.response?.data?.message || 'Reset failed');
+                    }
+                  }}
+                >
+                  Apply default password to unclaimed accounts
+                </Button>
+              </div>
               <div className="bg-indigo-50/50 rounded-lg p-5 border border-indigo-100">
                 <h3 className="font-semibold text-indigo-900 mb-2 text-sm">Required Excel Columns:</h3>
                 <div className="flex flex-wrap gap-2 mb-4">

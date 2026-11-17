@@ -7,6 +7,7 @@ import {
   createTeacher,
   togglePreferenceEdit,
   bulkUploadTeachers,
+  resetDefaultPasswords,
 } from '../controllers/userController.js';
 import { protect, authorize } from '../middleware/auth.js';
 
@@ -20,6 +21,8 @@ router.route('/').get(getUsers);
 router.route('/create-teacher').post(createTeacher);
 
 router.route('/bulk-upload').post(bulkUploadTeachers);
+
+router.route('/reset-default-passwords').post(resetDefaultPasswords);
 
 router.route('/:id/toggle-preference-edit').put(togglePreferenceEdit);
 
