@@ -376,3 +376,24 @@ export const resetDefaultPasswords = async (req, res, next) => {
     next(error);
   }
 };
+
+// @desc    Reset one teacher's password to the default; they must choose a new one at next login
+// @route   POST /api/users/:id/reset-password
+// @access  Private/Admin
+export const resetTeacherPassword = async (req, res, next) => {
+  try {
+    const user = await User.findById(req.params.id);
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'User not found' });
+    }
+    if (user.role !== 'teacher') {
+      return res.status(400).json({ success: false, message: 'Only faculty passwords can be reset here' });
+    }
+    user.password = DEFAULT_PASSWORD;
+    user.isFirstLogin = true;
+    await user.save();
+    res.status(200).json({ success: true, message: 'Password reset to the default password' });
+  } catch (error) {
+    next(error);
+  }
+};

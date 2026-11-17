@@ -8,7 +8,7 @@ import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
 import { Badge } from '../../components/ui/badge';
-import { Users, Upload, UserPlus, Trash2, History, CheckCircle, ShieldAlert } from 'lucide-react';
+import { Users, Upload, UserPlus, Trash2, History, CheckCircle, ShieldAlert, KeyRound } from 'lucide-react';
 
 const initialForm = {
   fullName: '',
@@ -643,6 +643,25 @@ const AdminTeachersPage = () => {
                                   onClick={() => handleOpenHistory(teacher)}
                                 >
                                   <History className="w-3.5 h-3.5 mr-1" /> History
+                                </Button>
+                              )}
+                              {!isAdmin && (
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  className="h-8 px-2 border-amber-200 text-amber-700 bg-amber-50 hover:bg-amber-100"
+                                  title="Reset password to default"
+                                  onClick={async () => {
+                                    if (!window.confirm(`Reset the password of ${teacher.fullName} to the default (cbitit@123)? They will be asked to set a new password at next login.`)) return;
+                                    try {
+                                      await api.post(`/users/${teacher._id}/reset-password`);
+                                      toast.success(`Password reset for ${teacher.fullName}. They can log in with cbitit@123`);
+                                    } catch (err) {
+                                      toast.error(err.response?.data?.message || 'Reset failed');
+                                    }
+                                  }}
+                                >
+                                  <KeyRound className="w-3.5 h-3.5 mr-1" /> Reset
                                 </Button>
                               )}
                               <Button
