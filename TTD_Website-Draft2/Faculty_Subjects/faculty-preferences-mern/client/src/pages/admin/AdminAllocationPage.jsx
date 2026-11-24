@@ -9,6 +9,7 @@ import { Badge } from '../../components/ui/badge';
 import { Input } from '../../components/ui/input';
 import { Target, ArrowLeft, Bot, UserIcon, Trash2, CheckCircle2, Download } from 'lucide-react';
 import * as XLSX from 'xlsx';
+import AllocationSheetImport from '../../components/AllocationSheetImport';
 
 const AdminAllocationPage = () => {
   const [forms, setForms] = useState([]);
@@ -339,6 +340,8 @@ const AdminAllocationPage = () => {
                 </div>
               </div>
             )}
+
+            <AllocationSheetImport form={selectedForm} onApplied={fetchData} />
 
             {/* Filters */}
             <Card className="border-slate-200 shadow-sm">

@@ -4,6 +4,8 @@ import Preference from '../models/Preference.js';
 import PreferenceForm from '../models/PreferenceForm.js';
 import { getAcademicYear } from '../utils/academicYear.js';
 import { computeAllocations } from '../services/autoAllocation.js';
+import User from '../models/User.js';
+import { buildAllocationTemplate, planAllocationImport } from '../services/allocationSheet.js';
 
 // @desc    Get all allocations
 // @route   GET /api/allocations
@@ -349,6 +351,166 @@ export const removeMultipleAllocations = async (req, res, next) => {
     res.status(200).json({
       success: true,
       message: `${result.deletedCount} allocations removed successfully`,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// ---------------------------------------------------------------------------------------------
+// Allocation sheet (Excel) for manual allocation: template download, preview, confirm.
+// ---------------------------------------------------------------------------------------------
+const loadFormContext = async (formId, academicYear) => {
+  const form = await PreferenceForm.findById(formId).lean();
+  if (!form) return null;
+  const ids = form.subjects.flatMap((g) => g.subjectIds.map((x) => x._id || x));
+  const [subjects, teachers, allocations] = await Promise.all([
+    Subject.find({ _id: { $in: ids } }).lean(),
+    User.find({ role: 'teacher' }).select('fullName email designation facultyId').lean(),
+    Allocation.find({ academicYear }).lean(),
+  ]);
+  return { form, subjects, teachers, allocations };
+};
+
+// @desc    Download the allocation template (faculty rows, subject dropdowns, current allocations prefilled)
+// @route   GET /api/allocations/template/:formId
+// @access  Private/Admin
+export const downloadAllocationTemplate = async (req, res, next) => {
+  try {
+    const academicYear = req.query.academicYear || getAcademicYear();
+    const ctx = await loadFormContext(req.params.formId, academicYear);
+    if (!ctx) return res.status(404).json({ success: false, message: 'Preference form not found' });
+
+    const wb = buildAllocationTemplate({
+      subjects: ctx.subjects,
+      teachers: ctx.teachers,
+      allocations: ctx.allocations,
+      formName: ctx.form.name,
+      academicYear,
+    });
+    const buffer = await wb.xlsx.writeBuffer();
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', 'attachment; filename="Allocation_Template.xlsx"');
+    res.send(Buffer.from(buffer));
+  } catch (error) {
+    next(error);
+  }
+};
+
+const labelled = (ctx, plan) => {
+  const subj = new Map(ctx.subjects.map((s) => [String(s._id), s]));
+  const teach = new Map(ctx.teachers.map((t) => [String(t._id), t]));
+  return {
+    add: plan.add.map((a) => ({
+      teacher: teach.get(a.teacherId)?.fullName,
+      code: subj.get(a.subjectId)?.code,
+      subject: subj.get(a.subjectId)?.name,
+    })),
+    remove: plan.remove.map((a) => ({
+      teacher: teach.get(a.teacherId)?.fullName,
+      code: subj.get(a.subjectId)?.code,
+      subject: subj.get(a.subjectId)?.name,
+    })),
+  };
+};
+
+// @desc    Check an uploaded allocation sheet and show exactly what would change. Saves nothing.
+// @route   POST /api/allocations/import/:formId/preview
+// @body    { rows: [{ row, facultyId, email, name, entries: [] }], academicYear? }
+// @access  Private/Admin
+export const previewAllocationImport = async (req, res, next) => {
+  try {
+    const { rows } = req.body;
+    if (!Array.isArray(rows) || rows.length === 0) {
+      return res.status(400).json({ success: false, message: 'The sheet has no faculty rows' });
+    }
+    const academicYear = req.body.academicYear || getAcademicYear();
+    const ctx = await loadFormContext(req.params.formId, academicYear);
+    if (!ctx) return res.status(404).json({ success: false, message: 'Preference form not found' });
+
+    const plan = planAllocationImport({
+      rows,
+      subjects: ctx.subjects,
+      teachers: ctx.teachers,
+      existingAllocations: ctx.allocations,
+      form: ctx.form,
+    });
+    res.status(200).json({
+      success: true,
+      data: {
+        errors: plan.errors,
+        warnings: plan.warnings,
+        totals: plan.totals,
+        perFaculty: plan.perFaculty,
+        uncovered: plan.uncovered,
+        changes: labelled(ctx, plan),
+        canConfirm: plan.errors.length === 0 && plan.totals.add + plan.totals.remove > 0,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Apply an uploaded allocation sheet after the admin has reviewed the preview
+// @route   POST /api/allocations/import/:formId/commit
+// @body    { rows, academicYear?, confirm: true }
+// @access  Private/Admin
+export const commitAllocationImport = async (req, res, next) => {
+  try {
+    const { rows, confirm } = req.body;
+    if (confirm !== true) {
+      return res.status(400).json({ success: false, message: 'Confirmation required. Review the preview and confirm.' });
+    }
+    if (!Array.isArray(rows) || rows.length === 0) {
+      return res.status(400).json({ success: false, message: 'The sheet has no faculty rows' });
+    }
+    const academicYear = req.body.academicYear || getAcademicYear();
+    const ctx = await loadFormContext(req.params.formId, academicYear);
+    if (!ctx) return res.status(404).json({ success: false, message: 'Preference form not found' });
+
+    // Recompute on the server so what is saved is exactly what passes validation now.
+    const plan = planAllocationImport({
+      rows,
+      subjects: ctx.subjects,
+      teachers: ctx.teachers,
+      existingAllocations: ctx.allocations,
+      form: ctx.form,
+    });
+    if (plan.errors.length > 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'The sheet still has errors. Nothing was saved.',
+        errors: plan.errors,
+      });
+    }
+
+    let removed = 0;
+    if (plan.remove.length > 0) {
+      const r = await Allocation.deleteMany({ _id: { $in: plan.remove.map((x) => x.allocationId) } });
+      removed = r.deletedCount || 0;
+    }
+    let added = 0;
+    if (plan.add.length > 0) {
+      const docs = plan.add.map((a) => ({
+        subject: a.subjectId,
+        teacher: a.teacherId,
+        allocatedBy: req.user._id,
+        academicYear,
+      }));
+      try {
+        const inserted = await Allocation.insertMany(docs, { ordered: false });
+        added = inserted.length;
+      } catch (err) {
+        // duplicates (e.g. saved twice) are skipped; anything else is a real failure
+        if (err.code === 11000 || err.writeErrors) added = err.insertedDocs?.length ?? 0;
+        else throw err;
+      }
+    }
+    res.status(200).json({
+      success: true,
+      message: `Allocation saved: ${added} added, ${removed} removed`,
+      data: { added, removed, unchanged: plan.totals.unchanged },
     });
   } catch (error) {
     next(error);

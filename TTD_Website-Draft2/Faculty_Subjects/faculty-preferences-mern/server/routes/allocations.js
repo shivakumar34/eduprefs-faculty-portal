@@ -8,6 +8,9 @@ import {
   autoAllocate,
   deleteAllocation,
   removeMultipleAllocations,
+  downloadAllocationTemplate,
+  previewAllocationImport,
+  commitAllocationImport,
 } from '../controllers/allocationController.js';
 import { protect, authorize } from '../middleware/auth.js';
 
@@ -27,6 +30,10 @@ router.route('/allocate').post(authorize('admin'), allocateSubjects);
 router.route('/allocate-manual').post(authorize('admin'), allocateManual);
 
 router.route('/auto-allocate/:formId').post(authorize('admin'), autoAllocate);
+
+router.route('/template/:formId').get(authorize('admin'), downloadAllocationTemplate);
+router.route('/import/:formId/preview').post(authorize('admin'), previewAllocationImport);
+router.route('/import/:formId/commit').post(authorize('admin'), commitAllocationImport);
 
 router.route('/remove-multiple').post(authorize('admin'), removeMultipleAllocations);
 
