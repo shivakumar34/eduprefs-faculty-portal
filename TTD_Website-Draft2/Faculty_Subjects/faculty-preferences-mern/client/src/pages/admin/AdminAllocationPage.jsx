@@ -10,6 +10,7 @@ import { Input } from '../../components/ui/input';
 import { Target, ArrowLeft, Bot, UserIcon, Trash2, CheckCircle2, Download, Eye, EyeOff } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import AllocationSheetImport from '../../components/AllocationSheetImport';
+import FacultyAllocationReview from '../../components/FacultyAllocationReview';
 
 const AdminAllocationPage = () => {
   const [forms, setForms] = useState([]);
@@ -389,6 +390,8 @@ const AdminAllocationPage = () => {
                 </Card>
               );
             })()}
+
+            <FacultyAllocationReview form={selectedForm} teachers={teachers} allocations={allocations} onChanged={fetchData} />
 
             {/* Filters */}
             <Card className="border-slate-200 shadow-sm">
