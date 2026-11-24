@@ -27,6 +27,8 @@ const AdminSubjectsPage = () => {
     code: '',
     description: '',
     credits: 3,
+    theoryHours: '',
+    labHours: '',
     semester: '',
     semesterNumber: '',
     program: 'B.E/B.Tech',
@@ -71,7 +73,12 @@ const AdminSubjectsPage = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setIsSubmitting(true);
-    const payload = { ...formData, credits: Number(formData.credits) };
+    const payload = {
+      ...formData,
+      credits: Number(formData.credits),
+      theoryHours: Number(formData.theoryHours) || 0,
+      labHours: Number(formData.labHours) || 0,
+    };
 
     try {
       if (editingSubject) {
@@ -99,6 +106,8 @@ const AdminSubjectsPage = () => {
       code: subject.code,
       description: subject.description || '',
       credits: subject.credits,
+      theoryHours: subject.theoryHours || '',
+      labHours: subject.labHours || '',
       semester: subject.semester || '',
       semesterNumber: subject.semesterNumber || '',
       program: subject.program || 'B.E/B.Tech',
@@ -132,6 +141,8 @@ const AdminSubjectsPage = () => {
       code: '',
       description: '',
       credits: 3,
+      theoryHours: '',
+      labHours: '',
       semester: '',
       semesterNumber: '',
       program: 'B.E/B.Tech',
@@ -462,6 +473,20 @@ const AdminSubjectsPage = () => {
                         required
                       />
                     </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-5">
+                    <div className="space-y-2">
+                      <Label htmlFor="theoryHours">Theory hours / week</Label>
+                      <Input id="theoryHours" type="number" min="0" max="40" value={formData.theoryHours}
+                        onChange={(e) => setFormData({ ...formData, theoryHours: e.target.value })} placeholder="e.g. 3" />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="labHours">Lab hours / week</Label>
+                      <Input id="labHours" type="number" min="0" max="40" value={formData.labHours}
+                        onChange={(e) => setFormData({ ...formData, labHours: e.target.value })} placeholder="e.g. 6" />
+                    </div>
+                    <p className="col-span-2 text-xs text-slate-500 -mt-3">Used for the workload column in the allocation sheet. Leave empty if unknown (credits are used instead).</p>
                   </div>
 
                   <div className="space-y-2">

@@ -5,6 +5,7 @@ import PreferenceForm from '../models/PreferenceForm.js';
 import { getAcademicYear } from '../utils/academicYear.js';
 import { computeAllocations } from '../services/autoAllocation.js';
 import User from '../models/User.js';
+import { buildAllocationReport } from '../services/allocationReport.js';
 import { buildAllocationTemplate, planAllocationImport } from '../services/allocationSheet.js';
 
 // @desc    Get all allocations
@@ -545,6 +546,41 @@ export const publishAllocations = async (req, res, next) => {
         : `Hidden ${r.modifiedCount} allocation(s) from faculty.`,
       data: { changed: r.modifiedCount },
     });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Download the allocation sheet shown in department meetings (Excel, A4)
+// @route   GET /api/allocations/report/:formId
+// @access  Private/Admin
+export const downloadAllocationReport = async (req, res, next) => {
+  try {
+    const academicYear = req.query.academicYear || getAcademicYear();
+    const form = await PreferenceForm.findById(req.params.formId).lean();
+    if (!form) return res.status(404).json({ success: false, message: 'Preference form not found' });
+    const ids = form.subjects.flatMap((g) => g.subjectIds.map((x) => x._id || x));
+    const [allocations, teachers] = await Promise.all([
+      Allocation.find({ academicYear }).populate('subject').lean(),
+      User.find({ role: 'teacher' }).select('fullName designation facultyId').lean(),
+    ]);
+    // form subjects (so unallocated ones show up) plus any HOD-added subject that got allocated
+    const formSubjects = await Subject.find({ _id: { $in: ids } }).lean();
+    const known = new Set(formSubjects.map((s) => String(s._id)));
+    const extra = allocations.map((a) => a.subject).filter((s) => s && !known.has(String(s._id)));
+    const subjects = [...formSubjects, ...extra.filter((s, i) => extra.findIndex((x) => String(x._id) === String(s._id)) === i)];
+
+    const wb = buildAllocationReport({
+      subjects,
+      teachers,
+      allocations,
+      academicYear,
+      semesterType: /even/i.test(form.name) ? 'Even' : /odd/i.test(form.name) ? 'Odd' : (form.subjects?.[0]?.semester || 'Odd'),
+    });
+    const buffer = await wb.xlsx.writeBuffer();
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="Subject_Allocation_${academicYear}.xlsx"`);
+    res.send(Buffer.from(buffer));
   } catch (error) {
     next(error);
   }

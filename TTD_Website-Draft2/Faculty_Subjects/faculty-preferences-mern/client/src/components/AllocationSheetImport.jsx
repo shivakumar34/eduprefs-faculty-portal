@@ -49,6 +49,24 @@ const AllocationSheetImport = ({ form, onApplied }) => {
     }
   };
 
+  const downloadReport = async () => {
+    const id = toast.loading('Preparing allocation sheet...');
+    try {
+      const res = await api.get(`/allocations/report/${form._id}`, { params: { academicYear }, responseType: 'blob' });
+      const url = URL.createObjectURL(res.data);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Subject_Allocation_${academicYear}.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      toast.success('Allocation sheet downloaded', { id });
+    } catch {
+      toast.error('Could not download the allocation sheet', { id });
+    }
+  };
+
   const onFile = async (e) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -96,6 +114,7 @@ const AllocationSheetImport = ({ form, onApplied }) => {
               You will see a preview first. Nothing is saved until you confirm.
             </p>
           </div>
+          <Button variant="outline" onClick={downloadReport} className="border-indigo-300 text-indigo-700"><FileSpreadsheet className="w-4 h-4 mr-2" /> Allocation sheet</Button>
           <Button variant="outline" onClick={downloadTemplate}><Download className="w-4 h-4 mr-2" /> Template</Button>
           <Button onClick={() => fileRef.current?.click()} disabled={busy}><Upload className="w-4 h-4 mr-2" /> Upload sheet</Button>
           <input ref={fileRef} type="file" accept=".xlsx,.xls" className="hidden" onChange={onFile} />

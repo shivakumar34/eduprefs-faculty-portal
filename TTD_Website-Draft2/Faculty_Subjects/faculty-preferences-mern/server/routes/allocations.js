@@ -12,6 +12,7 @@ import {
   previewAllocationImport,
   commitAllocationImport,
   publishAllocations,
+  downloadAllocationReport,
 } from '../controllers/allocationController.js';
 import { protect, authorize } from '../middleware/auth.js';
 
@@ -36,6 +37,7 @@ router.route('/template/:formId').get(authorize('admin'), downloadAllocationTemp
 router.route('/import/:formId/preview').post(authorize('admin'), previewAllocationImport);
 router.route('/import/:formId/commit').post(authorize('admin'), commitAllocationImport);
 
+router.route('/report/:formId').get(authorize('admin'), downloadAllocationReport);
 router.route('/publish/:formId').post(authorize('admin'), publishAllocations);
 
 router.route('/remove-multiple').post(authorize('admin'), removeMultipleAllocations);

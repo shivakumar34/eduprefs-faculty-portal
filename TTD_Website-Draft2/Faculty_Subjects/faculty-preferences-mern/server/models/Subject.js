@@ -53,6 +53,9 @@ const subjectSchema = new mongoose.Schema(
       type: [{ type: String, trim: true }],
       default: [],
     },
+    // Weekly contact hours per section, used for the workload column of the allocation sheet.
+    theoryHours: { type: Number, default: 0, min: 0, max: 40 },
+    labHours: { type: Number, default: 0, min: 0, max: 40 },
     projectWork: {
       type: Boolean,
       default: false,
