@@ -85,7 +85,7 @@ test('plan: blocking errors for unknown faculty, foreign subject and duplicate r
   const plan = planAllocationImport({ rows, subjects, teachers, existingAllocations: [], form });
   assert.equal(plan.errors.length, 3);
   assert.match(plan.errors[0].message, /Faculty not found/);
-  assert.match(plan.errors[1].message, /not a subject of this form/);
+  assert.match(plan.errors[1].message, /not a known subject/);
   assert.match(plan.errors[2].message, /more than once/);
 });
 
@@ -98,4 +98,14 @@ test('plan: warns when a faculty exceeds the form limit or a subject exceeds tea
   assert.equal(plan.errors.length, 0);
   assert.ok(plan.warnings.some((w) => /form limit per faculty is 3/.test(w.message)));
   assert.ok(plan.warnings.some((w) => /22ITC30N.*has 2 faculty/.test(w.message)));
+});
+
+test('subjects outside the form are accepted (with a warning) when they exist in the database', () => {
+  const extra = [{ _id: 'x1', code: '22EEO01', name: 'Open Elective', credits: 3, program: 'B.E/B.Tech', semesterNumber: 5 }];
+  const rows = [{ row: 3, email: 'a@x.in', entries: ['22EEO01 - Open Elective (B.E/B.Tech Sem 5)'] }];
+  const plan = planAllocationImport({ rows, subjects, extraSubjects: extra, teachers, existingAllocations: [], form });
+  assert.equal(plan.errors.length, 0);
+  assert.deepEqual(plan.add, [{ teacherId: 't1', subjectId: 'x1' }]);
+  assert.ok(plan.warnings.some((w) => /not in this preference form/.test(w.message)));
+  assert.ok(!plan.uncovered.some((u) => u.code === '22EEO01'));
 });

@@ -364,12 +364,13 @@ const loadFormContext = async (formId, academicYear) => {
   const form = await PreferenceForm.findById(formId).lean();
   if (!form) return null;
   const ids = form.subjects.flatMap((g) => g.subjectIds.map((x) => x._id || x));
-  const [subjects, teachers, allocations] = await Promise.all([
+  const [subjects, extraSubjects, teachers, allocations] = await Promise.all([
     Subject.find({ _id: { $in: ids } }).lean(),
+    Subject.find({ _id: { $nin: ids } }).lean(),
     User.find({ role: 'teacher' }).select('fullName email designation facultyId').lean(),
     Allocation.find({ academicYear }).lean(),
   ]);
-  return { form, subjects, teachers, allocations };
+  return { form, subjects, extraSubjects, teachers, allocations };
 };
 
 // @desc    Download the allocation template (faculty rows, subject dropdowns, current allocations prefilled)
@@ -383,6 +384,7 @@ export const downloadAllocationTemplate = async (req, res, next) => {
 
     const wb = buildAllocationTemplate({
       subjects: ctx.subjects,
+      extraSubjects: ctx.extraSubjects,
       teachers: ctx.teachers,
       allocations: ctx.allocations,
       formName: ctx.form.name,
@@ -398,7 +400,7 @@ export const downloadAllocationTemplate = async (req, res, next) => {
 };
 
 const labelled = (ctx, plan) => {
-  const subj = new Map(ctx.subjects.map((s) => [String(s._id), s]));
+  const subj = new Map([...ctx.subjects, ...ctx.extraSubjects].map((s) => [String(s._id), s]));
   const teach = new Map(ctx.teachers.map((t) => [String(t._id), t]));
   return {
     add: plan.add.map((a) => ({
@@ -431,6 +433,7 @@ export const previewAllocationImport = async (req, res, next) => {
     const plan = planAllocationImport({
       rows,
       subjects: ctx.subjects,
+      extraSubjects: ctx.extraSubjects,
       teachers: ctx.teachers,
       existingAllocations: ctx.allocations,
       form: ctx.form,
@@ -473,6 +476,7 @@ export const commitAllocationImport = async (req, res, next) => {
     const plan = planAllocationImport({
       rows,
       subjects: ctx.subjects,
+      extraSubjects: ctx.extraSubjects,
       teachers: ctx.teachers,
       existingAllocations: ctx.allocations,
       form: ctx.form,

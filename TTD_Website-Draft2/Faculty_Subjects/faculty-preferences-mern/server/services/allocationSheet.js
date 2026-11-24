@@ -18,6 +18,7 @@ const FIXED_COLUMNS = ['Faculty ID', 'Faculty name', 'Email', 'Designation'];
 const FIRST_DATA_ROW = 3;
 
 export const subjectLabel = (s) => `${s.code} - ${s.name}`;
+const extraLabel = (s) => `${s.code} - ${s.name} (${s.program} Sem ${s.semesterNumber ?? '?'})`;
 
 // "22ITE01 - Data Mining" -> "22ITE01"
 export const codeFromCell = (text) => {
@@ -67,8 +68,21 @@ export const buildAllocationTemplate = ({
   formName = '',
   academicYear = '',
   slotsPerGroup = 3,
+  extraSubjects = [],
 }) => {
   const groups = groupSubjects(subjects);
+  const extraIds = new Set(extraSubjects.map((s) => String(s._id)));
+  if (extraSubjects.length) {
+    groups.push({
+      key: 'extra',
+      program: '',
+      semesterNumber: 99,
+      title: 'Other subjects (not in form)',
+      subjects: [...extraSubjects].sort(
+        (a, b) => programOrder(a.program) - programOrder(b.program) || (a.semesterNumber || 0) - (b.semesterNumber || 0) || a.code.localeCompare(b.code)
+      ),
+    });
+  }
   const faculty = teachers
     .filter((t) => isTeachingFaculty(t.designation))
     .sort(
@@ -77,8 +91,11 @@ export const buildAllocationTemplate = ({
         (a.fullName || '').localeCompare(b.fullName || '')
     );
 
-  const subjectById = new Map(subjects.map((s) => [String(s._id), s]));
-  const groupOf = (s) => groups.find((g) => g.key === `${s.program}|${s.semesterNumber ?? 0}`);
+  const subjectById = new Map([...subjects, ...extraSubjects].map((s) => [String(s._id), s]));
+  const groupOf = (s) =>
+    extraIds.has(String(s._id))
+      ? groups.find((g) => g.key === 'extra')
+      : groups.find((g) => g.key === `${s.program}|${s.semesterNumber ?? 0}`);
 
   // existing allocations per teacher per group (so the sheet starts from the current state)
   const existing = new Map(); // teacherId -> groupKey -> [subject]
@@ -108,7 +125,7 @@ export const buildAllocationTemplate = ({
     head.fill = HEADER_FILL;
     head.font = HEADER_FONT;
     g.subjects.forEach((s, i) => {
-      lists.getCell(i + 2, c).value = subjectLabel(s);
+      lists.getCell(i + 2, c).value = g.key === 'extra' ? extraLabel(s) : subjectLabel(s);
     });
     lists.getColumn(c).width = 52;
     g.range = `'Subject list'!$${colName(c)}$2:$${colName(c)}$${Math.max(2, g.subjects.length + 1)}`;
@@ -156,7 +173,7 @@ export const buildAllocationTemplate = ({
       const cur = per?.get(group.key) || [];
       for (let k = 0; k < slots; k += 1) {
         const cell = ws.getCell(r, start + k);
-        if (cur[k]) cell.value = subjectLabel(cur[k]);
+        if (cur[k]) cell.value = group.key === 'extra' ? extraLabel(cur[k]) : subjectLabel(cur[k]);
         cell.dataValidation = {
           type: 'list',
           allowBlank: true,
@@ -179,6 +196,7 @@ export const buildAllocationTemplate = ({
     ['How to fill'],
     ['1. Go to the "Allocation" sheet. Each row is one faculty member.'],
     ['2. Subject columns are grouped by program and semester. Click a cell and choose the subject from the dropdown.'],
+    ['   Subjects added by the HOD that are not in the preference form are in the last group, "Other subjects (not in form)". A subject must already exist in the Subjects page (add it there first if it is new).'],
     ['3. A faculty can have as many subjects as needed (use Subject 1, Subject 2, ... in any group). Leave unused cells empty.'],
     ['4. Do not change the first four columns (Faculty ID, name, email, designation) - they identify the faculty.'],
     ['5. Upload this file on the Allocate Subjects page. You will see a preview first; nothing is saved until you confirm.'],
@@ -204,9 +222,11 @@ const norm = (x) => String(x ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
  * existingAllocations: allocations of the academic year ({ _id, subject, teacher })
  * form: { teachersPerSubject, maxSubjectsPerTeacher }
  */
-export const planAllocationImport = ({ rows, subjects, teachers, existingAllocations, form = {} }) => {
+export const planAllocationImport = ({ rows, subjects: formSubjects, extraSubjects = [], teachers, existingAllocations, form = {} }) => {
   const errors = [];
   const warnings = [];
+  const subjects = [...formSubjects, ...extraSubjects]; // everything that may be allocated
+  const extraIds = new Set(extraSubjects.map((s) => String(s._id)));
   const subjectByCode = new Map(subjects.map((s) => [String(s.code).toUpperCase(), s]));
   const formSubjectIds = new Set(subjects.map((s) => String(s._id)));
 
@@ -263,7 +283,7 @@ export const planAllocationImport = ({ rows, subjects, teachers, existingAllocat
       const code = codeFromCell(raw);
       const s = subjectByCode.get(code);
       if (!s) {
-        errors.push({ row: r.row, message: `${t.fullName}: "${raw}" is not a subject of this form` });
+        errors.push({ row: r.row, message: `${t.fullName}: "${raw}" is not a known subject (add it on the Subjects page first)` });
         rowOk = false;
         continue;
       }
@@ -272,6 +292,9 @@ export const planAllocationImport = ({ rows, subjects, teachers, existingAllocat
         continue;
       }
       desired.set(String(s._id), s);
+      if (extraIds.has(String(s._id)) && !(existingByTeacher.get(String(t._id))?.has(String(s._id)))) {
+        warnings.push({ row: r.row, message: `${t.fullName}: ${s.code} is not in this preference form (added by HOD)` });
+      }
     }
     if (!rowOk) continue;
 
@@ -310,6 +333,7 @@ export const planAllocationImport = ({ rows, subjects, teachers, existingAllocat
 
   // result per subject after the import
   const finalCount = new Map(subjects.map((s) => [String(s._id), 0]));
+  const formList = formSubjects;
   for (const [tid, cur] of existingByTeacher) {
     if (desiredByTeacher.has(tid)) continue; // replaced by the sheet
     for (const sid of cur.keys()) finalCount.set(sid, (finalCount.get(sid) || 0) + 1);
@@ -319,7 +343,7 @@ export const planAllocationImport = ({ rows, subjects, teachers, existingAllocat
   }
   const need = Number(form.teachersPerSubject) || 1;
   const uncovered = [];
-  for (const s of subjects) {
+  for (const s of formList) {
     const n = finalCount.get(String(s._id)) || 0;
     if (n === 0) uncovered.push({ code: s.code, name: s.name, semesterNumber: s.semesterNumber, program: s.program });
     else if (n > need) warnings.push({ message: `${s.code} - ${s.name} has ${n} faculty (form expects ${need})` });
