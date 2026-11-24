@@ -18,6 +18,12 @@ const allocationSchema = new mongoose.Schema(
       ref: 'User',
       required: true,
     },
+    // New allocations stay hidden from faculty until the admin publishes them.
+    // Records created before this field existed have no value and count as published.
+    published: {
+      type: Boolean,
+      default: false,
+    },
     academicYear: {
       type: String,
       default: () => getAcademicYear(),

@@ -37,7 +37,7 @@ export const getAllocations = async (req, res, next) => {
 // @access  Private/Teacher
 export const getMyAllocations = async (req, res, next) => {
   try {
-    const allocations = await Allocation.find({ teacher: req.user.id })
+    const allocations = await Allocation.find({ teacher: req.user.id, published: { $ne: false } })
       .populate('subject', 'name code credits semester semesterNumber program description professionalElective peGroupName projectWork')
       .populate('allocatedBy', 'fullName')
       .sort({ createdAt: -1 })
@@ -515,6 +515,35 @@ export const commitAllocationImport = async (req, res, next) => {
       success: true,
       message: `Allocation saved: ${added} added, ${removed} removed`,
       data: { added, removed, unchanged: plan.totals.unchanged },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Publish (or hide again) the allocations of a form so faculty can see them
+// @route   POST /api/allocations/publish/:formId
+// @body    { publish: true|false, academicYear? }
+// @access  Private/Admin
+export const publishAllocations = async (req, res, next) => {
+  try {
+    const publish = req.body.publish !== false;
+    const academicYear = req.body.academicYear || getAcademicYear();
+    const form = await PreferenceForm.findById(req.params.formId).lean();
+    if (!form) return res.status(404).json({ success: false, message: 'Preference form not found' });
+
+    // the form's subjects plus anything else allocated this year (HOD-added subjects)
+    const formIds = form.subjects.flatMap((g) => g.subjectIds.map((x) => x._id || x));
+    const r = await Allocation.updateMany(
+      { academicYear, ...(req.body.onlyFormSubjects ? { subject: { $in: formIds } } : {}) },
+      { $set: { published: publish } }
+    );
+    res.status(200).json({
+      success: true,
+      message: publish
+        ? `Published ${r.modifiedCount} allocation(s). Faculty can now see them.`
+        : `Hidden ${r.modifiedCount} allocation(s) from faculty.`,
+      data: { changed: r.modifiedCount },
     });
   } catch (error) {
     next(error);

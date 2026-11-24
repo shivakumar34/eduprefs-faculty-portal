@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../..
 import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
 import { Input } from '../../components/ui/input';
-import { Target, ArrowLeft, Bot, UserIcon, Trash2, CheckCircle2, Download } from 'lucide-react';
+import { Target, ArrowLeft, Bot, UserIcon, Trash2, CheckCircle2, Download, Eye, EyeOff } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import AllocationSheetImport from '../../components/AllocationSheetImport';
 
@@ -18,6 +18,7 @@ const AdminAllocationPage = () => {
   const [loading, setLoading] = useState(true);
   const [selectedForm, setSelectedForm] = useState(null);
   const [formPreferences, setFormPreferences] = useState([]);
+  const [publishing, setPublishing] = useState(false);
   const [autoAllocating, setAutoAllocating] = useState(false);
   const [inlineAllocating, setInlineAllocating] = useState(false);
   const [teachersCountConfig, setTeachersCountConfig] = useState({});
@@ -29,6 +30,24 @@ const AdminAllocationPage = () => {
   useEffect(() => {
     fetchData();
   }, []);
+
+  const setPublished = async (publish) => {
+    if (!selectedForm) return;
+    const msg = publish
+      ? 'Publish all allocations of this academic year? Faculty will see their subjects in their login immediately.'
+      : 'Hide all allocations from faculty again?';
+    if (!window.confirm(msg)) return;
+    setPublishing(true);
+    try {
+      const res = await api.post(`/allocations/publish/${selectedForm._id}`, { publish, academicYear: getAcademicYear() });
+      toast.success(res.data.message);
+      fetchData();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not update');
+    } finally {
+      setPublishing(false);
+    }
+  };
 
   const fetchData = async () => {
     try {
@@ -342,6 +361,34 @@ const AdminAllocationPage = () => {
             )}
 
             <AllocationSheetImport form={selectedForm} onApplied={fetchData} />
+
+            {(() => {
+              const year = getAcademicYear();
+              const mine = allocations.filter((a) => (a.academicYear || year) === year);
+              const hidden = mine.filter((a) => a.published === false).length;
+              const visible = mine.length - hidden;
+              return (
+                <Card className={`shadow-sm ${hidden > 0 ? 'border-amber-300 bg-amber-50/50' : 'border-slate-200'}`}>
+                  <CardContent className="p-4 flex flex-col md:flex-row md:items-center gap-4">
+                    {hidden > 0 ? <EyeOff className="w-6 h-6 text-amber-600 shrink-0" /> : <Eye className="w-6 h-6 text-emerald-600 shrink-0" />}
+                    <div className="flex-1">
+                      <h3 className="font-semibold text-slate-800 m-0">Visibility to faculty</h3>
+                      <p className="text-sm text-slate-600 mt-1 mb-0">
+                        {mine.length === 0
+                          ? 'No allocations yet.'
+                          : <>Allocations are hidden from faculty until you publish. <b>{visible}</b> visible, <b>{hidden}</b> waiting for your approval.</>}
+                      </p>
+                    </div>
+                    <Button variant="outline" onClick={() => setPublished(false)} disabled={publishing || visible === 0}>
+                      <EyeOff className="w-4 h-4 mr-2" /> Hide all
+                    </Button>
+                    <Button onClick={() => setPublished(true)} disabled={publishing || hidden === 0} className="bg-emerald-600 hover:bg-emerald-700">
+                      <Eye className="w-4 h-4 mr-2" /> Publish to faculty
+                    </Button>
+                  </CardContent>
+                </Card>
+              );
+            })()}
 
             {/* Filters */}
             <Card className="border-slate-200 shadow-sm">
