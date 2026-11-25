@@ -8,8 +8,8 @@
 //
 // Both are used by the preview and commit endpoints, so what the admin reviews is what gets saved.
 import ExcelJS from 'exceljs';
-import { seniorityRank } from './autoAllocation.js';
 import { isTeachingFaculty } from './preferenceWorkbook.js';
+import { sortFacultyByDepartmentOrder } from './facultyOrder.js';
 
 const HEADER_FILL = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1F3864' } };
 const HEADER_FONT = { bold: true, color: { argb: 'FFFFFFFF' } };
@@ -83,13 +83,7 @@ export const buildAllocationTemplate = ({
       ),
     });
   }
-  const faculty = teachers
-    .filter((t) => isTeachingFaculty(t.designation))
-    .sort(
-      (a, b) =>
-        seniorityRank(a.designation) - seniorityRank(b.designation) ||
-        (a.fullName || '').localeCompare(b.fullName || '')
-    );
+  const faculty = sortFacultyByDepartmentOrder(teachers.filter((t) => isTeachingFaculty(t.designation)));
 
   const subjectById = new Map([...subjects, ...extraSubjects].map((s) => [String(s._id), s]));
   const groupOf = (s) =>

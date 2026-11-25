@@ -4,8 +4,8 @@
 //   Sheet 1 "Subject Allocation"  - S.No | Faculty | Subject 1..N | Total workload
 //   Sheet 2 "Subject-wise"        - every subject with its faculty, so gaps are visible
 import ExcelJS from 'exceljs';
-import { seniorityRank } from './autoAllocation.js';
 import { isTeachingFaculty } from './preferenceWorkbook.js';
+import { sortFacultyByDepartmentOrder } from './facultyOrder.js';
 
 const NAVY = 'FF1F3864';
 const thin = { style: 'thin', color: { argb: 'FF7F7F7F' } };
@@ -42,12 +42,9 @@ export const buildAllocationReport = ({ subjects, teachers, allocations, academi
     if (!bySubject.has(sid)) bySubject.set(sid, []);
     bySubject.get(sid).push(tid);
   }
-  const faculty = teachers
-    .filter((t) => isTeachingFaculty(t.designation) || byTeacher.has(String(t._id)))
-    .sort(
-      (a, b) =>
-        seniorityRank(a.designation) - seniorityRank(b.designation) || (a.fullName || '').localeCompare(b.fullName || '')
-    );
+  const faculty = sortFacultyByDepartmentOrder(
+    teachers.filter((t) => isTeachingFaculty(t.designation) || byTeacher.has(String(t._id)))
+  );
   const teacherById = new Map(teachers.map((t) => [String(t._id), t]));
 
   const wb = new ExcelJS.Workbook();
