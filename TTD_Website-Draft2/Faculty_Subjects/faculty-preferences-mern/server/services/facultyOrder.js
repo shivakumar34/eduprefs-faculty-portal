@@ -48,16 +48,20 @@ const tokens = (name = '') =>
     .filter(Boolean);
 
 const squash = (name) => tokens(name).join('');
+// same words in any order: "Ramakrishna Kolikipogu" = "Kolikipogu Ramakrishna"
+const bag = (name) => tokens(name).sort().join('');
 
 const parsed = FACULTY_ORDER.map((n) => {
   const t = tokens(n);
-  return { squash: squash(n), initial: t[0]?.[0], last: t[t.length - 1] };
+  return { squash: squash(n), bag: bag(n), initial: t[0]?.[0], last: t[t.length - 1] };
 });
 
 // position in the department list, or -1 when the name is not in it
 export const facultyPosition = (name) => {
   const s = squash(name);
   let i = parsed.findIndex((p) => p.squash === s);
+  if (i >= 0) return i;
+  i = parsed.findIndex((p) => p.bag === bag(name));
   if (i >= 0) return i;
   const t = tokens(name);
   const initial = t[0]?.[0];

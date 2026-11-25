@@ -8,6 +8,9 @@ test('loose name matching to the department list', () => {
   assert.equal(facultyPosition('Mr. Vaskula Srikanth'), FACULTY_ORDER.indexOf('Mr. V. Srikanth'));
   assert.equal(facultyPosition('Mrs. P. Swathi'), FACULTY_ORDER.indexOf('Mrs. Palamakula Swathi'));
   assert.equal(facultyPosition('Mrs. K. Swathi'), FACULTY_ORDER.indexOf('Mrs. K. Swathi'));
+  assert.equal(facultyPosition('Dr.  Ramakrishna Kolikipogu'), 0); // surname and given name swapped
+  assert.equal(facultyPosition('Mr.N.Shivakumar'), FACULTY_ORDER.indexOf('Mr. N. Shiva Kumar'));
+  assert.equal(facultyPosition('Mr. R Venkatesh'), FACULTY_ORDER.indexOf('Mr. R. Venkatesh'));
   assert.equal(facultyPosition('Mr. Someone New'), -1);
 });
 
