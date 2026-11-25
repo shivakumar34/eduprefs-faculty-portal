@@ -1,0 +1,86 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { checkPlacement, freeSlotsForFaculty, classesOverlap } from '../services/timetableRules.js';
+
+const e = (o) => ({ kind: 'theory', faculty: [], semKey: 'III', section: 'IT-1', batch: null, room: null, ...o });
+
+test('empty slot is accepted', () => {
+  const r = checkPlacement([], [e({ day: 0, period: 1, faculty: ['f1'] })]);
+  assert.deepEqual(r.errors, []);
+});
+
+test('faculty clash across different classes is an error', () => {
+  const existing = [e({ day: 1, period: 2, faculty: ['f1'], section: 'IT-2', title: 'DAA' })];
+  const r = checkPlacement(existing, [e({ day: 1, period: 2, faculty: ['f1'], section: 'IT-1' })]);
+  assert.equal(r.errors.length, 1);
+  assert.equal(r.errors[0].code, 'faculty-busy');
+});
+
+test('a blocked/external slot makes the faculty busy', () => {
+  const existing = [{ day: 2, period: 4, kind: 'external', faculty: ['f1'], title: 'Other dept' }];
+  const r = checkPlacement(existing, [e({ day: 2, period: 4, faculty: ['f1'] })]);
+  assert.equal(r.errors[0].code, 'faculty-busy');
+});
+
+test('same class is busy, different batches of the same class are not', () => {
+  const lab = e({ day: 0, period: 1, kind: 'lab', batch: 'B1', faculty: ['f1'] });
+  assert.equal(classesOverlap(lab, e({ day: 0, period: 1, batch: 'B2' })), false);
+  assert.equal(classesOverlap(lab, e({ day: 0, period: 1, batch: 'B1' })), true);
+  assert.equal(classesOverlap(lab, e({ day: 0, period: 1, batch: null })), true);
+  const r = checkPlacement([lab], [e({ day: 0, period: 1, batch: 'B2', kind: 'lab', faculty: ['f2'] })]);
+  assert.deepEqual(r.errors, []);
+});
+
+test('room clash', () => {
+  const existing = [e({ day: 3, period: 5, room: 'L-103', section: 'IT-2', faculty: ['f9'] })];
+  const r = checkPlacement(existing, [e({ day: 3, period: 5, room: 'L-103', faculty: ['f1'] })]);
+  assert.equal(r.errors[0].code, 'room-busy');
+});
+
+test('elective for ALL sections clashes with any section of that semester', () => {
+  const existing = [e({ day: 2, period: 1, section: 'ALL', faculty: ['f5'] })];
+  const r = checkPlacement(existing, [e({ day: 2, period: 1, section: 'IT-3', faculty: ['f1'] })]);
+  assert.equal(r.errors[0].code, 'class-busy');
+});
+
+test('max 5 periods a day per faculty', () => {
+  const existing = [1, 2, 3, 4, 5].map((p) => e({ day: 0, period: p, faculty: ['f1'], section: 'IT-' + p }));
+  const r = checkPlacement(existing, [e({ day: 0, period: 6, faculty: ['f1'] })]);
+  assert.ok(r.errors.some((x) => x.code === 'max-per-day'));
+});
+
+test('exactly 5 periods is allowed', () => {
+  const existing = [1, 2, 3, 4].map((p) => e({ day: 0, period: p, faculty: ['f1'], section: 'IT-' + p }));
+  const r = checkPlacement(existing, [e({ day: 0, period: 5, faculty: ['f1'] })]);
+  assert.deepEqual(r.errors, []);
+});
+
+test('lab block of any length, but not across lunch or non-consecutive', () => {
+  const block = (periods) => periods.map((p) => e({ day: 0, period: p, kind: 'lab', faculty: ['f1'] }));
+  assert.deepEqual(checkPlacement([], block([1, 2])).errors, []); // 2-period lab is fine
+  assert.deepEqual(checkPlacement([], block([4, 5, 6])).errors, []);
+  assert.equal(checkPlacement([], block([3, 4])).errors[0].code, 'crosses-lunch');
+  assert.equal(checkPlacement([], block([1, 3])).errors[0].code, 'not-consecutive');
+});
+
+test('theory in period 1 twice a week for the same subject warns, does not block', () => {
+  const existing = [e({ day: 0, period: 1, subject: 's1', faculty: ['f1'] })];
+  const r = checkPlacement(existing, [e({ day: 3, period: 1, subject: 's1', faculty: ['f1'] })]);
+  assert.deepEqual(r.errors, []);
+  assert.equal(r.warnings[0].code, 'period1-repeat');
+});
+
+test('editing a block ignores its own old entries', () => {
+  const existing = [e({ day: 0, period: 2, faculty: ['f1'], blockId: 'b1' })];
+  const r = checkPlacement(existing, [e({ day: 0, period: 2, faculty: ['f1'], blockId: 'b1' })], { ignoreBlockId: 'b1' });
+  assert.deepEqual(r.errors, []);
+});
+
+test('free slots exclude busy periods and full days', () => {
+  const entries = [1, 2, 3, 4, 5].map((p) => e({ day: 0, period: p, faculty: ['f1'], section: 'IT-' + p }));
+  entries.push(e({ day: 1, period: 3, faculty: ['f1'] }));
+  const free = freeSlotsForFaculty(entries, 'f1');
+  assert.ok(!free.some((s) => s.day === 0)); // Monday is full
+  assert.ok(!free.some((s) => s.day === 1 && s.period === 3));
+  assert.ok(free.some((s) => s.day === 1 && s.period === 1));
+});

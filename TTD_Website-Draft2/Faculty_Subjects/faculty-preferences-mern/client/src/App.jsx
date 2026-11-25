@@ -14,6 +14,7 @@ import AdminTeachersPage from './pages/admin/AdminTeachersPage';
 import AdminPreferencesPage from './pages/admin/AdminPreferencesPage';
 import AdminPreferenceFormPage from './pages/admin/AdminPreferenceFormPage';
 import AdminAllocationPage from './pages/admin/AdminAllocationPage';
+import TimetablePage from './pages/TimetablePage';
 
 function App() {
   return (
@@ -106,6 +107,15 @@ function App() {
             }
           />
           
+          <Route
+            path="/timetable"
+            element={
+              <ProtectedRoute>
+                <TimetablePage />
+              </ProtectedRoute>
+            }
+          />
+
           <Route path="*" element={<Navigate to="/dashboard" replace />} />
         </Routes>
       </AuthProvider>

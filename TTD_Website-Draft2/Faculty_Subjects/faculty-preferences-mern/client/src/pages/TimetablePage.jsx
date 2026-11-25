@@ -1,0 +1,566 @@
+import { useEffect, useMemo, useState, useCallback } from 'react';
+import { DashboardLayout } from '../components/DashboardLayout';
+import api from '../utils/api';
+import { useAuth } from '../contexts/AuthContext';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../components/ui/card';
+import { Button } from '../components/ui/button';
+import { Input } from '../components/ui/input';
+import { Label } from '../components/ui/label';
+import { Badge } from '../components/ui/badge';
+import { toast } from 'sonner';
+import { Trash2, AlertTriangle, X, Download } from 'lucide-react';
+
+const KIND_LABEL = {
+  theory: 'Theory',
+  lab: 'Lab',
+  project: 'Project',
+  activity: 'Activity (library, sports...)',
+  external: 'Other dept / First Year (blocked)',
+  blocked: 'Blocked',
+};
+
+const KIND_COLOR = {
+  theory: 'bg-blue-50 border-blue-200',
+  lab: 'bg-emerald-50 border-emerald-200',
+  project: 'bg-violet-50 border-violet-200',
+  activity: 'bg-amber-50 border-amber-200',
+  external: 'bg-rose-50 border-rose-200',
+  blocked: 'bg-rose-50 border-rose-200',
+};
+
+const selectCls =
+  'flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring';
+
+const initialsOf = (name = '') => name.replace(/^(Dr|Mr|Mrs|Ms)\.?\s*/i, '').trim();
+
+// Pure grid: rows = days, columns = periods, with the lunch break after the 3rd period.
+function Grid({ meta, slots, onCellClick, showClass }) {
+  const cell = (d, p) => slots.filter((s) => s.day === d && s.period === p);
+  const cols = [];
+  meta.periods.forEach((per) => {
+    cols.push(per);
+    if (per.n === meta.lunchAfterPeriod) cols.push({ lunch: true });
+  });
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full border-collapse text-xs min-w-[900px]">
+        <thead>
+          <tr>
+            <th className="border p-2 bg-muted w-16">Day</th>
+            {cols.map((c, i) =>
+              c.lunch ? (
+                <th key={'l' + i} className="border p-1 bg-muted w-8" />
+              ) : (
+                <th key={c.n} className="border p-2 bg-muted">
+                  <div>Period {c.n}</div>
+                  <div className="font-normal text-muted-foreground">{c.label}</div>
+                </th>
+              )
+            )}
+          </tr>
+        </thead>
+        <tbody>
+          {meta.days.map((day, d) => (
+            <tr key={day}>
+              <td className="border p-2 font-semibold bg-muted text-center">{day}</td>
+              {cols.map((c, i) =>
+                c.lunch ? (
+                  d === 0 ? (
+                    <td key={'l' + i} rowSpan={meta.days.length} className="border bg-muted text-center align-middle">
+                      <span style={{ writingMode: 'vertical-rl' }} className="tracking-widest text-muted-foreground">
+                        LUNCH
+                      </span>
+                    </td>
+                  ) : null
+                ) : (
+                  <td
+                    key={c.n}
+                    onClick={() => onCellClick && onCellClick(d, c.n, cell(d, c.n))}
+                    className={`border p-1 align-top h-20 ${onCellClick ? 'cursor-pointer hover:bg-accent/40' : ''}`}
+                  >
+                    {cell(d, c.n).map((s) => (
+                      <div key={s._id} className={`rounded border px-1.5 py-1 mb-1 ${KIND_COLOR[s.kind] || ''}`}>
+                        <div className="font-semibold leading-tight">
+                          {s.title}
+                          {s.batch ? ` (${s.batch})` : ''}
+                        </div>
+                        {showClass && s.semKey && (
+                          <div className="text-muted-foreground">
+                            {s.semKey} {s.section}
+                          </div>
+                        )}
+                        <div className="text-muted-foreground">{(s.faculty || []).map((f) => initialsOf(f.fullName)).join(', ')}</div>
+                        {s.room && <div className="text-muted-foreground">{s.room}</div>}
+                      </div>
+                    ))}
+                  </td>
+                )
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export default function TimetablePage() {
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
+
+  const [meta, setMeta] = useState(null);
+  const [slots, setSlots] = useState([]);
+  const [faculty, setFaculty] = useState([]);
+  const [subjects, setSubjects] = useState([]);
+  const [view, setView] = useState('class'); // class | faculty | room
+  const [semKey, setSemKey] = useState('');
+  const [section, setSection] = useState('');
+  const [facultyId, setFacultyId] = useState('');
+  const [room, setRoom] = useState('');
+  const [dialog, setDialog] = useState(null); // { day, period, existing[] }
+  const [availability, setAvailability] = useState(null);
+
+  const load = useCallback(async () => {
+    const [m, s] = await Promise.all([api.get('/timetable/meta'), api.get('/timetable/slots')]);
+    setMeta(m.data.data);
+    setSlots(s.data.data.map((x) => ({ ...x, faculty: x.faculty || [] })));
+  }, []);
+
+  useEffect(() => {
+    load().catch(() => toast.error('Could not load timetable'));
+    api.get('/timetable/faculty').then((r) => setFaculty(r.data.data)).catch(() => {});
+    api.get('/subjects').then((r) => setSubjects(r.data.data || [])).catch(() => {});
+  }, [load]);
+
+  useEffect(() => {
+    if (!meta) return;
+    if (!semKey) {
+      setSemKey(meta.classes[0].semKey);
+      setSection(meta.classes[0].sections[0]);
+    }
+    if (!room) setRoom(meta.labRooms[0]);
+  }, [meta, semKey, room]);
+
+  useEffect(() => {
+    if (user && !facultyId) setFacultyId(user._id || user.id || '');
+  }, [user, facultyId]);
+
+  useEffect(() => {
+    if (view === 'faculty' && facultyId) {
+      api.get(`/timetable/faculty/${facultyId}/availability`).then((r) => setAvailability(r.data.data)).catch(() => {});
+    }
+  }, [view, facultyId, slots]);
+
+  const visible = useMemo(() => {
+    if (view === 'class') {
+      return slots.filter((s) => s.semKey === semKey && (s.section === section || s.section === 'ALL'));
+    }
+    if (view === 'faculty') return slots.filter((s) => s.faculty.some((f) => f._id === facultyId));
+    return slots.filter((s) => s.room === room);
+  }, [slots, view, semKey, section, facultyId, room]);
+
+  if (!meta) {
+    return (
+      <DashboardLayout>
+        <p className="text-muted-foreground">Loading timetable...</p>
+      </DashboardLayout>
+    );
+  }
+
+  const sections = meta.classes.find((c) => c.semKey === semKey)?.sections || [];
+
+  const download = async (all, format = 'xlsx') => {
+    const params = { type: view, format };
+    if (all) params.all = 1;
+    else if (view === 'class') Object.assign(params, { semKey, section });
+    else if (view === 'faculty') params.id = facultyId;
+    else params.room = room;
+    try {
+      const res = await api.get('/timetable/export', { params, responseType: 'blob' });
+      const url = URL.createObjectURL(res.data);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${view}-timetable-${meta.academicYear}-${meta.semType}.${format}`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      toast.error('Download failed');
+    }
+  };
+
+  const removeBlock = async (blockId) => {
+    if (!window.confirm('Remove this whole block (all its periods)?')) return;
+    await api.delete(`/timetable/block/${blockId}`);
+    setDialog(null);
+    load();
+  };
+
+  return (
+    <DashboardLayout>
+      <div className="space-y-4">
+        <div>
+          <h1 className="text-2xl font-bold">Timetable {meta.academicYear} ({meta.semType} semester)</h1>
+          <p className="text-muted-foreground text-sm">
+            {isAdmin
+              ? 'Click a period to allot it. Anything already allotted shows up in the faculty and lab-room views automatically.'
+              : 'Department timetables (view only).'}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap gap-2 items-end">
+          {['class', 'faculty', 'room'].map((v) => (
+            <Button key={v} variant={view === v ? 'default' : 'outline'} onClick={() => setView(v)}>
+              {v === 'class' ? 'Class timetable' : v === 'faculty' ? 'Individual timetable' : 'Lab room timetable'}
+            </Button>
+          ))}
+
+          {view === 'class' && (
+            <>
+              <select className={selectCls + ' w-40'} value={semKey} onChange={(e) => { setSemKey(e.target.value); setSection(meta.classes.find((c) => c.semKey === e.target.value).sections[0]); }}>
+                {meta.classes.map((c) => <option key={c.semKey}>{c.semKey}</option>)}
+              </select>
+              <select className={selectCls + ' w-32'} value={section} onChange={(e) => setSection(e.target.value)}>
+                {sections.map((s) => <option key={s}>{s}</option>)}
+              </select>
+            </>
+          )}
+          {view === 'faculty' && (
+            <select className={selectCls + ' w-72'} value={facultyId} onChange={(e) => setFacultyId(e.target.value)}>
+              {faculty.map((f) => <option key={f._id} value={f._id}>{f.fullName}{f.department ? ` (${f.department})` : ''}</option>)}
+            </select>
+          )}
+          {view === 'room' && (
+            <select className={selectCls + ' w-60'} value={room} onChange={(e) => setRoom(e.target.value)}>
+              {meta.labRooms.map((r) => <option key={r}>{r}</option>)}
+            </select>
+          )}
+        </div>
+
+        <div className="flex gap-2 flex-wrap">
+          <Button variant="outline" size="sm" onClick={() => download(false)}>
+            <Download className="w-4 h-4 mr-1" /> This one (Excel)
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => download(false, 'pdf')}>
+            <Download className="w-4 h-4 mr-1" /> This one (PDF)
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => download(true)}>
+            <Download className="w-4 h-4 mr-1" /> All {view === 'class' ? 'classes' : view === 'faculty' ? 'individual TTs' : 'lab rooms'} (Excel)
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => download(true, 'pdf')}>
+            <Download className="w-4 h-4 mr-1" /> All (PDF)
+          </Button>
+        </div>
+
+        <Card>
+          <CardContent className="pt-4">
+            <Grid
+              meta={meta}
+              slots={visible}
+              showClass={view !== 'class'}
+              onCellClick={isAdmin ? (day, period, existing) => setDialog({ day, period, existing }) : null}
+            />
+          </CardContent>
+        </Card>
+
+        {view === 'faculty' && availability && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Load per day</CardTitle>
+              <CardDescription>Maximum {meta.maxPeriodsPerDay} periods a day.</CardDescription>
+            </CardHeader>
+            <CardContent className="flex gap-2 flex-wrap">
+              {meta.days.map((d, i) => (
+                <Badge key={d} variant={availability.loadByDay[i] >= meta.maxPeriodsPerDay ? 'destructive' : 'secondary'}>
+                  {d}: {availability.loadByDay[i]}
+                </Badge>
+              ))}
+              <Badge variant="outline">Total: {availability.loadByDay.reduce((a, b) => a + b, 0)}</Badge>
+            </CardContent>
+          </Card>
+        )}
+      </div>
+
+      {isAdmin && view === 'class' && <SettingsCard meta={meta} semKey={semKey} section={section} />}
+
+      {dialog && (
+        <PlaceDialog
+          meta={meta}
+          dialog={dialog}
+          faculty={faculty}
+          subjects={subjects}
+          defaults={{ semKey, section, room: view === 'room' ? room : '', facultyId: view === 'faculty' ? facultyId : '' }}
+          onClose={() => setDialog(null)}
+          onSaved={() => { setDialog(null); load(); }}
+          onRemove={removeBlock}
+        />
+      )}
+    </DashboardLayout>
+  );
+}
+
+function PlaceDialog({ meta, dialog, faculty, subjects, defaults, onClose, onSaved, onRemove }) {
+  const [kind, setKind] = useState('theory');
+  const [title, setTitle] = useState('');
+  const [subject, setSubject] = useState('');
+  const [facultyIds, setFacultyIds] = useState(defaults.facultyId ? [defaults.facultyId] : []);
+  const [semKey, setSemKey] = useState(defaults.semKey);
+  const [section, setSection] = useState(defaults.section);
+  const [batch, setBatch] = useState('');
+  const [room, setRoom] = useState(defaults.room);
+  const [count, setCount] = useState(1);
+  const [problems, setProblems] = useState(null); // { errors, warnings, needsConfirm }
+  const [busy, setBusy] = useState(false);
+
+  const sections = ['ALL', ...(meta.classes.find((c) => c.semKey === semKey)?.sections || [])];
+  const needsClass = ['theory', 'lab', 'project', 'activity'].includes(kind);
+  const isBlock = kind === 'external' || kind === 'blocked';
+
+  const pickSubject = (id) => {
+    setSubject(id);
+    const s = subjects.find((x) => x._id === id);
+    if (s) setTitle(s.code ? `${s.name}` : s.name);
+  };
+
+  const submit = async (force = false) => {
+    setBusy(true);
+    setProblems(null);
+    try {
+      await api.post('/timetable/place', {
+        day: dialog.day,
+        startPeriod: dialog.period,
+        count,
+        kind,
+        title,
+        subject: subject || undefined,
+        faculty: facultyIds,
+        semKey: needsClass ? semKey : undefined,
+        section: needsClass ? section : undefined,
+        batch: batch || undefined,
+        room: room || undefined,
+        force,
+      });
+      toast.success('Allotted');
+      onSaved();
+    } catch (err) {
+      const d = err.response?.data;
+      if (d && (d.blocked || d.needsConfirm)) setProblems(d);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const toggleFaculty = (id) =>
+    setFacultyIds((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/40 flex items-start justify-center overflow-y-auto p-4" onClick={onClose}>
+      <div className="bg-background rounded-lg shadow-xl w-full max-w-xl mt-10 p-5 space-y-4" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-semibold">
+            Allot: {meta.days[dialog.day]} period {dialog.period}
+          </h2>
+          <Button size="icon" variant="ghost" onClick={onClose}><X className="w-4 h-4" /></Button>
+        </div>
+
+        {dialog.existing.length > 0 && (
+          <div className="text-sm space-y-1 rounded border p-2 bg-muted/40">
+            <div className="font-medium">Already in this slot</div>
+            {dialog.existing.map((s) => (
+              <div key={s._id} className="flex items-center justify-between">
+                <span>{s.title}{s.batch ? ` (${s.batch})` : ''} {s.semKey} {s.section}</span>
+                <Button size="sm" variant="ghost" onClick={() => onRemove(s.blockId)}>
+                  <Trash2 className="w-4 h-4 mr-1" /> Remove block
+                </Button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div className="grid grid-cols-2 gap-3">
+          <div className="col-span-2">
+            <Label>Type</Label>
+            <select className={selectCls} value={kind} onChange={(e) => { setKind(e.target.value); setTitle(''); setSubject(''); }}>
+              {Object.entries(KIND_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            </select>
+          </div>
+
+          {needsClass && (
+            <>
+              <div>
+                <Label>Semester</Label>
+                <select className={selectCls} value={semKey} onChange={(e) => { setSemKey(e.target.value); setSection(meta.classes.find((c) => c.semKey === e.target.value).sections[0]); }}>
+                  {meta.classes.map((c) => <option key={c.semKey}>{c.semKey}</option>)}
+                </select>
+              </div>
+              <div>
+                <Label>Section</Label>
+                <select className={selectCls} value={section} onChange={(e) => setSection(e.target.value)}>
+                  {sections.map((s) => <option key={s}>{s}</option>)}
+                </select>
+              </div>
+            </>
+          )}
+
+          {(kind === 'theory' || kind === 'lab' || kind === 'project') && (
+            <div className="col-span-2">
+              <Label>Subject</Label>
+              <select className={selectCls} value={subject} onChange={(e) => pickSubject(e.target.value)}>
+                <option value="">-- choose --</option>
+                {subjects.map((s) => <option key={s._id} value={s._id}>{s.code} - {s.name}</option>)}
+              </select>
+            </div>
+          )}
+
+          <div className="col-span-2">
+            <Label>{kind === 'activity' ? 'Activity' : 'Label shown in the grid'}</Label>
+            {kind === 'activity' ? (
+              <select className={selectCls} value={title} onChange={(e) => setTitle(e.target.value)}>
+                <option value="">-- choose --</option>
+                {meta.activityTitles.map((t) => <option key={t}>{t}</option>)}
+              </select>
+            ) : (
+              <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={isBlock ? 'e.g. First Year - PSPC' : 'e.g. DAA, JP LAB'} />
+            )}
+          </div>
+
+          {(kind === 'lab' || kind === 'activity' || kind === 'theory') && (
+            <div>
+              <Label>Batch (leave empty for whole class)</Label>
+              <select className={selectCls} value={batch} onChange={(e) => setBatch(e.target.value)}>
+                <option value="">Whole class</option>
+                {meta.batches.map((b) => <option key={b}>{b}</option>)}
+              </select>
+            </div>
+          )}
+
+          {kind !== 'activity' && (
+            <div>
+              <Label>{kind === 'lab' ? 'Lab room' : 'Room (optional)'}</Label>
+              <select className={selectCls} value={room} onChange={(e) => setRoom(e.target.value)}>
+                <option value="">None</option>
+                {meta.labRooms.map((r) => <option key={r}>{r}</option>)}
+              </select>
+            </div>
+          )}
+
+          <div>
+            <Label>Number of periods{kind === 'lab' ? ' (this lab)' : ''}</Label>
+            <Input type="number" min={1} max={6} value={count} onChange={(e) => setCount(Number(e.target.value))} />
+          </div>
+        </div>
+
+        {kind !== 'activity' && (
+          <div>
+            <Label>Faculty {facultyIds.length > 0 && <span className="text-muted-foreground">({facultyIds.length} chosen)</span>}</Label>
+            <div className="max-h-40 overflow-y-auto border rounded p-2 grid grid-cols-2 gap-1 text-sm">
+              {faculty.map((f) => (
+                <label key={f._id} className="flex items-center gap-2 cursor-pointer">
+                  <input type="checkbox" checked={facultyIds.includes(f._id)} onChange={() => toggleFaculty(f._id)} />
+                  <span>{f.fullName}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {problems && (
+          <div className={`rounded border p-3 text-sm space-y-1 ${problems.blocked ? 'border-red-300 bg-red-50' : 'border-amber-300 bg-amber-50'}`}>
+            <div className="flex items-center gap-2 font-medium">
+              <AlertTriangle className="w-4 h-4" />
+              {problems.blocked ? 'Cannot allot here' : 'Please confirm'}
+            </div>
+            {[...(problems.errors || []), ...(problems.warnings || [])].map((p, i) => <div key={i}>{p.message}</div>)}
+          </div>
+        )}
+
+        <div className="flex justify-end gap-2">
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          {problems?.needsConfirm ? (
+            <Button disabled={busy} onClick={() => submit(true)}>Allot anyway</Button>
+          ) : (
+            <Button disabled={busy || !title} onClick={() => submit(false)}>Allot</Button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Department-wide in-charges (printed under every class TT) and per-class details.
+function SettingsCard({ meta, semKey, section }) {
+  const [settings, setSettings] = useState(null);
+
+  useEffect(() => {
+    api.get('/timetable/settings').then((r) => setSettings(r.data.data)).catch(() => {});
+  }, []);
+  if (!settings) return null;
+
+  const cls = settings.classes.find((c) => c.semKey === semKey && c.section === section) || {
+    semKey, section, room: '', classIncharge: {}, mentors: [],
+  };
+  const setCls = (patch) => {
+    const next = { ...cls, ...patch };
+    const rest = settings.classes.filter((c) => !(c.semKey === semKey && c.section === section));
+    setSettings({ ...settings, classes: [...rest, next] });
+  };
+  const setCoord = (i, patch) =>
+    setSettings({ ...settings, coordinators: settings.coordinators.map((c, j) => (j === i ? { ...c, ...patch } : c)) });
+
+  const save = async () => {
+    await api.put('/timetable/settings', { ...settings, academicYear: meta.academicYear, semType: meta.semType });
+    toast.success('Saved. Applies to the Excel and PDF downloads.');
+  };
+
+  const field = 'h-9 text-sm';
+  return (
+    <Card className="mt-4">
+      <CardHeader>
+        <CardTitle className="text-base">Details printed under the class timetable</CardTitle>
+        <CardDescription>
+          Department-wide in-charges appear on every class TT. Class in-charge, room and mentors are for {semKey} {section} only.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="grid grid-cols-3 gap-3">
+          <div><Label>W.E.F. date</Label><Input className={field} value={settings.wef} onChange={(e) => setSettings({ ...settings, wef: e.target.value })} placeholder="13/07/2026" /></div>
+          <div><Label>Room no ({semKey} {section})</Label><Input className={field} value={cls.room || ''} onChange={(e) => setCls({ room: e.target.value })} /></div>
+        </div>
+
+        <div>
+          <Label>Class in-charge ({semKey} {section})</Label>
+          <div className="grid grid-cols-3 gap-2">
+            {['name', 'email', 'phone'].map((k) => (
+              <Input key={k} className={field} placeholder={k} value={cls.classIncharge?.[k] || ''} onChange={(e) => setCls({ classIncharge: { ...cls.classIncharge, [k]: e.target.value } })} />
+            ))}
+          </div>
+        </div>
+
+        <div>
+          <Label>Mentors ({semKey} {section})</Label>
+          {(cls.mentors || []).map((m, i) => (
+            <div key={i} className="grid grid-cols-4 gap-2 mt-1">
+              {['label', 'name', 'email', 'phone'].map((k) => (
+                <Input key={k} className={field} placeholder={k === 'label' ? 'B1: roll range' : k} value={m[k] || ''}
+                  onChange={(e) => setCls({ mentors: cls.mentors.map((x, j) => (j === i ? { ...x, [k]: e.target.value } : x)) })} />
+              ))}
+            </div>
+          ))}
+          <Button size="sm" variant="outline" className="mt-2" onClick={() => setCls({ mentors: [...(cls.mentors || []), {}] })}>Add mentor row</Button>
+        </div>
+
+        <div>
+          <Label>Department-wide in-charges (same on all classes)</Label>
+          {settings.coordinators.map((c, i) => (
+            <div key={i} className="grid grid-cols-4 gap-2 mt-1">
+              {['role', 'name', 'email', 'phone'].map((k) => (
+                <Input key={k} className={field} placeholder={k} value={c[k] || ''} onChange={(e) => setCoord(i, { [k]: e.target.value })} />
+              ))}
+            </div>
+          ))}
+        </div>
+
+        <Button onClick={save}>Save details</Button>
+      </CardContent>
+    </Card>
+  );
+}

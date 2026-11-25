@@ -1,0 +1,77 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import ExcelJS from 'exceljs';
+import { buildTimetableWorkbook } from '../services/timetableExport.js';
+
+const meta = {
+  academicYear: '2026-27', semType: 'Odd',
+  days: ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'],
+  periods: [1, 2, 3, 4, 5, 6].map((n) => ({ n, label: `p${n}` })),
+  classes: [{ semKey: 'III', sections: ['IT-1', 'IT-2'] }],
+  labRooms: ['IT-LAB-1 (L-103)'],
+};
+const f1 = { _id: 'f1', fullName: 'Dr. V. Prashanthi', phone: '99' };
+const slots = [
+  { day: 0, period: 1, kind: 'lab', title: 'JP LAB', batch: 'B1', semKey: 'III', section: 'IT-1', room: 'IT-LAB-1 (L-103)', blockId: 'k1', faculty: [f1], subject: { code: '22ITC03N', name: 'Java Programming Lab' } },
+  { day: 0, period: 1, kind: 'lab', title: 'ALCP LAB', batch: 'B2', semKey: 'III', section: 'IT-1', blockId: 'k2', faculty: [], },
+  { day: 1, period: 2, kind: 'theory', title: 'JP', semKey: 'III', section: 'IT-1', blockId: 'k3', faculty: [f1], subject: { code: '22ITC02N', name: 'Java Programming' } },
+];
+
+async function load(buf) { const wb = new ExcelJS.Workbook(); await wb.xlsx.load(buf); return wb; }
+
+test('class workbook has a sheet per class with batches stacked in one cell', async () => {
+  const wb = await load(await buildTimetableWorkbook({ type: 'class', meta, slots, faculty: [f1], all: true }));
+  assert.deepEqual(wb.worksheets.map((w) => w.name), ['III IT-1', 'III IT-2']);
+  const ws = wb.getWorksheet('III IT-1');
+  assert.match(String(ws.getCell('B8').value), /JP LAB \(B1\)\nALCP LAB \(B2\)/);
+  assert.equal(ws.pageSetup.paperSize, 9);
+  assert.equal(ws.pageSetup.fitToPage, true);
+});
+
+test('faculty workbook counts workload', async () => {
+  const wb = await load(await buildTimetableWorkbook({ type: 'faculty', meta, slots, faculty: [f1], id: 'f1' }));
+  const ws = wb.worksheets[0];
+  const vals = [];
+  ws.eachRow((r) => vals.push(r.values));
+  const loadRow = vals.find((v) => v[2] === '1' && v[3] === '1' && v[4] === '0');
+  assert.ok(loadRow, 'workload row with theory 1 and practical 1');
+});
+
+test('room workbook only includes that room', async () => {
+  const wb = await load(await buildTimetableWorkbook({ type: 'room', meta, slots, room: 'IT-LAB-1 (L-103)' }));
+  assert.match(String(wb.worksheets[0].getCell('B8').value), /JP LAB/);
+});
+
+test('a lab spanning three periods is one merged cell; a different batch breaks the merge', async () => {
+  const lab = (p) => ({ day: 3, period: p, kind: 'lab', title: 'EDAV LAB', batch: 'B2', semKey: 'III', section: 'IT-1', blockId: 'L1', faculty: [f1] });
+  const wb = await load(await buildTimetableWorkbook({ type: 'class', meta, slots: [lab(1), lab(2), lab(3)], faculty: [f1], semKey: 'III', section: 'IT-1' }));
+  const ws = wb.worksheets[0];
+  assert.ok(ws.model.merges.includes('B11:D11'), 'THU row merged across periods 1-3');
+  assert.match(String(ws.getCell('B11').value), /EDAV LAB \(B2\)/);
+});
+
+test('lab block does not merge across lunch and different block ids stay separate', async () => {
+  const mk = (p, blockId) => ({ day: 0, period: p, kind: 'lab', title: 'X', semKey: 'III', section: 'IT-1', blockId, faculty: [f1] });
+  const wb = await load(await buildTimetableWorkbook({ type: 'class', meta: { ...meta, lunchAfterPeriod: 3 }, slots: [mk(3, 'a'), mk(4, 'a'), mk(1, 'b'), mk(2, 'c')], faculty: [f1], semKey: 'III', section: 'IT-1' }));
+  const merges = wb.worksheets[0].model.merges;
+  assert.ok(!merges.some((m) => m.startsWith('D8') || m.startsWith('F8')));
+  assert.ok(!merges.includes('B8:C8'));
+});
+
+test('class sheet includes the in-charges block with coordinators and blank class in-charge/mentors', async () => {
+  const settings = { wef: '13/07/2026', coordinators: [{ role: 'Incharge for CIE Marks', name: 'Mr. V. Srikanth', email: 'v@x', phone: '98' }], classes: [] };
+  const wb = await load(await buildTimetableWorkbook({ type: 'class', meta, slots, faculty: [f1], settings, semKey: 'III', section: 'IT-1' }));
+  const text = [];
+  wb.worksheets[0].eachRow((r) => r.eachCell((c) => text.push(String(c.value))));
+  for (const needle of ['Class Incharge', 'Incharge for CIE Marks', 'Mr. V. Srikanth', 'Mentors', 'W.E.F.: 13/07/2026']) {
+    assert.ok(text.some((t) => t.includes(needle)), needle);
+  }
+});
+
+test('PDF is produced for every type', async () => {
+  const { buildTimetablePdf } = await import('../services/timetableExport.js');
+  for (const o of [{ type: 'class', semKey: 'III', section: 'IT-1' }, { type: 'faculty', id: 'f1' }, { type: 'room', room: 'IT-LAB-1 (L-103)' }]) {
+    const buf = await buildTimetablePdf({ meta, slots, faculty: [f1], settings: {}, ...o });
+    assert.equal(buf.subarray(0, 4).toString(), '%PDF');
+  }
+});
