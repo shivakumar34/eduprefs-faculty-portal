@@ -14,6 +14,7 @@ import {
   importPreview,
   importCommit,
   saveFacultyOrder,
+  subjectFaculty,
   resetFacultyOrder,
 } from '../controllers/timetableController.js';
 import { protect, authorize } from '../middleware/auth.js';
@@ -28,6 +29,7 @@ router.get('/my', myTimetable);
 router.get('/faculty', listFaculty);
 router.get('/export', exportTimetable);
 router.get('/settings', getSettings);
+router.get('/subject-faculty', authorize('admin'), subjectFaculty);
 router.get('/template', authorize('admin'), downloadTemplate);
 router.post('/import/preview', authorize('admin'), importPreview);
 router.post('/import/commit', authorize('admin'), importCommit);

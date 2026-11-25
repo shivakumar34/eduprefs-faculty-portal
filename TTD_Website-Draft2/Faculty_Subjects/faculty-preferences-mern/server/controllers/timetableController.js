@@ -6,6 +6,7 @@ import TimetableSettings from '../models/TimetableSettings.js';
 import { DEFAULT_COORDINATORS } from '../services/timetableDefaults.js';
 import { buildTimetableWorkbook, buildTimetablePdf } from '../services/timetableExport.js';
 import Subject from '../models/Subject.js';
+import Allocation from '../models/Allocation.js';
 import TimetableFacultyOrder from '../models/TimetableFacultyOrder.js';
 import { orderFaculty, isItFaculty } from '../services/timetableFacultyOrder.js';
 import { planImport, buildTemplate } from '../services/timetableImport.js';
@@ -227,6 +228,19 @@ export const listFaculty = async (req, res, next) => {
       return res.json({ success: true, data: me, custom: false });
     }
     res.json({ success: true, data: await orderedFaculty('fullName department phone email'), custom: !!(await TimetableFacultyOrder.exists({ key: 'default' })) });
+  } catch (e) {
+    next(e);
+  }
+};
+
+// @desc   Who is already allotted to each subject in the EduPrefs allocation (suggestions for the timetable)
+// @route  GET /api/timetable/subject-faculty  (admin)  -> { data: { <subjectId>: [teacherId, ...] } }
+export const subjectFaculty = async (req, res, next) => {
+  try {
+    const rows = await Allocation.find({ academicYear: scope(req.query).academicYear }).select('subject teacher').lean();
+    const map = {};
+    for (const r of rows) (map[String(r.subject)] ||= []).push(String(r.teacher));
+    res.json({ success: true, data: map });
   } catch (e) {
     next(e);
   }

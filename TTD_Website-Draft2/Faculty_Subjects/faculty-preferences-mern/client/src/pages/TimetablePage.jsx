@@ -372,10 +372,22 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
   const needsClass = ['theory', 'lab', 'project', 'activity'].includes(kind);
   const isBlock = kind === 'external' || kind === 'blocked';
 
+  // Faculty already allotted to each subject in the EduPrefs allocation (suggestions only; any faculty can still be ticked)
+  const [allotted, setAllotted] = useState({});
+  const [auto, setAuto] = useState([]); // faculty ticked automatically for the chosen subject
+  useEffect(() => {
+    api.get('/timetable/subject-faculty', { params: scopeParams }).then((r) => setAllotted(r.data.data || {})).catch(() => {});
+  }, [scopeParams]);
+  const suggested = allotted[subject] || [];
+
   const pickSubject = (id) => {
     setSubject(id);
     const s = subjects.find((x) => x._id === id);
     if (s) setTitle(s.code ? `${s.name}` : s.name);
+    // One faculty allotted: tick them. Several (sections): leave the choice to the coordinator.
+    const next = (allotted[id] || []).length === 1 ? allotted[id] : [];
+    setFacultyIds((cur) => [...cur.filter((x) => !auto.includes(x)), ...next.filter((x) => !cur.includes(x))]);
+    setAuto(next);
   };
 
   const submit = async (force = false) => {
@@ -511,13 +523,21 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
           <div>
             <Label>Faculty {facultyIds.length > 0 && <span className="text-muted-foreground">({facultyIds.length} chosen)</span>}</Label>
             <div className="max-h-40 overflow-y-auto border rounded p-2 grid grid-cols-2 gap-1 text-sm">
-              {faculty.map((f) => (
+              {[...faculty.filter((f) => suggested.includes(f._id)), ...faculty.filter((f) => !suggested.includes(f._id))].map((f) => (
                 <label key={f._id} className="flex items-center gap-2 cursor-pointer">
                   <input type="checkbox" checked={facultyIds.includes(f._id)} onChange={() => toggleFaculty(f._id)} />
                   <span>{f.fullName}</span>
+                  {suggested.includes(f._id) && <Badge variant="secondary" className="text-[10px]">allotted</Badge>}
                 </label>
               ))}
             </div>
+            {subject && (
+              <p className="text-xs text-muted-foreground mt-1">
+                {suggested.length
+                  ? `Allotted to this subject in Allocate Subjects: ${faculty.filter((f) => suggested.includes(f._id)).map((f) => f.fullName).join(', ')}. They are listed first; tick anyone else (other department, first year) manually.`
+                  : 'Nobody is allotted to this subject yet. Tick the faculty manually.'}
+              </p>
+            )}
           </div>
         )}
 
