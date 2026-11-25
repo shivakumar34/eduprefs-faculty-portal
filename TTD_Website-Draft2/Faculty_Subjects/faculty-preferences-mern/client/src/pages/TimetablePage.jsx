@@ -8,7 +8,7 @@ import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
 import { Badge } from '../components/ui/badge';
 import { toast } from 'sonner';
-import { Trash2, AlertTriangle, X, Download, Upload } from 'lucide-react';
+import { Trash2, AlertTriangle, X, Download, Upload, ArrowUp, ArrowDown } from 'lucide-react';
 import * as XLSX from 'xlsx';
 
 const KIND_LABEL = {
@@ -141,10 +141,15 @@ export default function TimetablePage() {
     load().catch(() => toast.error('Could not load timetable'));
   }, [load]);
 
+  const refreshFaculty = useCallback(
+    () => api.get('/timetable/faculty').then((r) => setFaculty(r.data.data)).catch(() => {}),
+    []
+  );
+
   useEffect(() => {
-    api.get('/timetable/faculty').then((r) => setFaculty(r.data.data)).catch(() => {});
+    refreshFaculty();
     api.get('/subjects').then((r) => setSubjects(r.data.data || [])).catch(() => {});
-  }, []);
+  }, [refreshFaculty]);
 
   useEffect(() => {
     if (!meta) return;
@@ -186,9 +191,10 @@ export default function TimetablePage() {
 
   const sections = meta.classes.find((c) => c.semKey === semKey)?.sections || [];
 
-  const download = async (all, format = 'xlsx') => {
+  const download = async (all, format = 'xlsx', group) => {
     const q = { type: view, format, ...params };
     if (all) q.all = 1;
+    if (group) q.group = group;
     else if (view === 'class') Object.assign(q, { semKey, section });
     else if (view === 'faculty') q.id = facultyId;
     else q.room = room;
@@ -197,7 +203,7 @@ export default function TimetablePage() {
       const url = URL.createObjectURL(res.data);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `${view}-timetable-${meta.academicYear}-${meta.semType}.${format}`;
+      a.download = `${view}${group ? '-' + group : ''}-timetable-${meta.academicYear}-${meta.semType}.${format}`;
       a.click();
       URL.revokeObjectURL(url);
     } catch {
@@ -269,12 +275,31 @@ export default function TimetablePage() {
           <Button variant="outline" size="sm" onClick={() => download(false, 'pdf')}>
             <Download className="w-4 h-4 mr-1" /> This one (PDF)
           </Button>
-          <Button variant="outline" size="sm" onClick={() => download(true)}>
-            <Download className="w-4 h-4 mr-1" /> All {view === 'class' ? 'classes' : view === 'faculty' ? 'individual TTs' : 'lab rooms'} (Excel)
-          </Button>
-          <Button variant="outline" size="sm" onClick={() => download(true, 'pdf')}>
-            <Download className="w-4 h-4 mr-1" /> All (PDF)
-          </Button>
+          {view === 'faculty' ? (
+            <>
+              <Button variant="outline" size="sm" onClick={() => download(true, 'xlsx', 'it')}>
+                <Download className="w-4 h-4 mr-1" /> All IT faculty (Excel)
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => download(true, 'pdf', 'it')}>
+                <Download className="w-4 h-4 mr-1" /> All IT faculty (PDF)
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => download(true, 'xlsx', 'other')}>
+                <Download className="w-4 h-4 mr-1" /> Other-dept faculty (Excel)
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => download(true, 'pdf', 'other')}>
+                <Download className="w-4 h-4 mr-1" /> Other-dept faculty (PDF)
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button variant="outline" size="sm" onClick={() => download(true)}>
+                <Download className="w-4 h-4 mr-1" /> All {view === 'class' ? 'classes' : 'lab rooms'} (Excel)
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => download(true, 'pdf')}>
+                <Download className="w-4 h-4 mr-1" /> All (PDF)
+              </Button>
+            </>
+          )}
         </div>
 
         <Card>
@@ -306,6 +331,7 @@ export default function TimetablePage() {
         )}
       </div>
 
+      {isAdmin && view === 'faculty' && <FacultyOrderCard faculty={faculty} onSaved={refreshFaculty} />}
       {isAdmin && <ImportCard meta={meta} params={params} onDone={load} />}
       {isAdmin && view === 'class' && <SettingsCard key={`${meta.academicYear}-${meta.semType}`} meta={meta} params={params} semKey={semKey} section={section} />}
 
@@ -697,6 +723,73 @@ function ImportCard({ meta, params, onDone }) {
             </div>
           </div>
         )}
+      </CardContent>
+    </Card>
+  );
+}
+
+// Order faculty appear in individual timetables (and in the faculty dropdown). Starts as the
+// department list order; move people up/down or to a position, then save.
+function FacultyOrderCard({ faculty, onSaved }) {
+  const [list, setList] = useState(faculty);
+  const [dirty, setDirty] = useState(false);
+  useEffect(() => { if (!dirty) setList(faculty); }, [faculty, dirty]);
+
+  const move = (from, to) => {
+    if (to < 0 || to >= list.length || from === to) return;
+    const next = list.slice();
+    const [x] = next.splice(from, 1);
+    next.splice(to, 0, x);
+    setList(next);
+    setDirty(true);
+  };
+
+  const save = async () => {
+    await api.put('/timetable/faculty-order', { ids: list.map((f) => f._id) });
+    setDirty(false);
+    toast.success('Order saved. Used in individual timetables and downloads.');
+    onSaved();
+  };
+  const reset = async () => {
+    if (!window.confirm('Go back to the default department order?')) return;
+    await api.delete('/timetable/faculty-order');
+    setDirty(false);
+    onSaved();
+  };
+
+  return (
+    <Card className="mt-4">
+      <CardHeader>
+        <CardTitle className="text-base">Order of individual timetables</CardTitle>
+        <CardDescription>
+          Default is the department faculty list order. Use the arrows, or type a position and press Enter. Other-department
+          faculty are downloaded as a separate file but keep their relative order.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <div className="max-h-96 overflow-y-auto border rounded divide-y text-sm">
+          {list.map((f, i) => (
+            <div key={f._id} className="flex items-center gap-2 px-2 py-1">
+              <Input
+                key={`${f._id}-${i}`}
+                className="h-8 w-14 text-center"
+                defaultValue={i + 1}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') move(i, Math.max(1, Math.min(list.length, Number(e.currentTarget.value) || i + 1)) - 1);
+                }}
+              />
+              <span className="flex-1">{f.fullName}</span>
+              <Badge variant={f.group === 'other' ? 'outline' : 'secondary'}>{f.group === 'other' ? f.department || 'Other dept' : 'IT'}</Badge>
+              <Button size="icon" variant="ghost" disabled={i === 0} onClick={() => move(i, i - 1)}><ArrowUp className="w-4 h-4" /></Button>
+              <Button size="icon" variant="ghost" disabled={i === list.length - 1} onClick={() => move(i, i + 1)}><ArrowDown className="w-4 h-4" /></Button>
+            </div>
+          ))}
+        </div>
+        <div className="flex gap-2">
+          <Button size="sm" disabled={!dirty} onClick={save}>Save order</Button>
+          <Button size="sm" variant="outline" onClick={reset}>Reset to default order</Button>
+          {dirty && <Button size="sm" variant="ghost" onClick={() => { setList(faculty); setDirty(false); }}>Discard changes</Button>}
+        </div>
       </CardContent>
     </Card>
   );

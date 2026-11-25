@@ -13,6 +13,8 @@ import {
   downloadTemplate,
   importPreview,
   importCommit,
+  saveFacultyOrder,
+  resetFacultyOrder,
 } from '../controllers/timetableController.js';
 import { protect, authorize } from '../middleware/auth.js';
 
@@ -31,6 +33,8 @@ router.post('/import/preview', authorize('admin'), importPreview);
 router.post('/import/commit', authorize('admin'), importCommit);
 router.get('/faculty/:id/availability', facultyAvailability);
 
+router.put('/faculty-order', authorize('admin'), saveFacultyOrder);
+router.delete('/faculty-order', authorize('admin'), resetFacultyOrder);
 router.put('/settings', authorize('admin'), saveSettings);
 router.post('/place', authorize('admin'), placeBlock);
 router.delete('/block/:blockId', authorize('admin'), deleteBlock);

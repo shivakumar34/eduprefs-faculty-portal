@@ -161,14 +161,17 @@ function roomSheet(meta, slots, room) {
   };
 }
 
-export function buildSheets({ type, meta, slots, faculty = [], settings = {}, all, semKey, section, id, room }) {
+export function buildSheets({ type, meta, slots, faculty = [], settings = {}, all, group, semKey, section, id, room }) {
   if (type === 'class') {
     const targets = all ? meta.classes.flatMap((c) => c.sections.map((s) => [c.semKey, s])) : [[semKey, section]];
     return targets.map(([k, s]) => classSheet(meta, slots, settings, k, s));
   }
   if (type === 'faculty') {
     const busy = new Set(slots.flatMap((s) => (s.faculty || []).map(idOf)));
-    const list = all ? faculty.filter((f) => busy.has(idOf(f))) : faculty.filter((f) => idOf(f) === String(id));
+    // `faculty` arrives already in timetable order; filtering keeps that order.
+    const list = all
+      ? faculty.filter((f) => busy.has(idOf(f)) && (!group || (f.group || 'it') === group))
+      : faculty.filter((f) => idOf(f) === String(id));
     return list.map((f) => facultySheet(meta, slots, f));
   }
   if (type === 'room') return (all ? meta.labRooms : [room]).map((r) => roomSheet(meta, slots, r));

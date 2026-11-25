@@ -5,6 +5,8 @@ import TimetableSettings from '../models/TimetableSettings.js';
 import { DEFAULT_COORDINATORS } from '../services/timetableDefaults.js';
 import { buildTimetableWorkbook, buildTimetablePdf } from '../services/timetableExport.js';
 import Subject from '../models/Subject.js';
+import TimetableFacultyOrder from '../models/TimetableFacultyOrder.js';
+import { orderFaculty, isItFaculty } from '../services/timetableFacultyOrder.js';
 import { planImport, buildTemplate } from '../services/timetableImport.js';
 import { getAcademicYear } from '../utils/academicYear.js';
 import {
@@ -188,12 +190,40 @@ export const myTimetable = async (req, res, next) => {
   }
 };
 
-// @desc   Faculty directory for the timetable pickers (any logged-in user)
+const orderedFaculty = async (select) => {
+  const [users, saved] = await Promise.all([
+    User.find({ role: 'teacher' }).select(select).lean(),
+    TimetableFacultyOrder.findOne({ key: 'default' }).lean(),
+  ]);
+  return orderFaculty(users, saved?.ids || []).map((u) => ({ ...u, group: isItFaculty(u) ? 'it' : 'other' }));
+};
+
+// @desc   Faculty directory for the timetable pickers, in the timetable order
 // @route  GET /api/timetable/faculty
 export const listFaculty = async (req, res, next) => {
   try {
-    const users = await User.find({ role: 'teacher' }).select('fullName department phone').sort({ fullName: 1 }).lean();
-    res.json({ success: true, data: users });
+    res.json({ success: true, data: await orderedFaculty('fullName department phone email'), custom: !!(await TimetableFacultyOrder.exists({ key: 'default' })) });
+  } catch (e) {
+    next(e);
+  }
+};
+
+// @route PUT /api/timetable/faculty-order   (admin) body: { ids: [userId, ...] }
+export const saveFacultyOrder = async (req, res, next) => {
+  try {
+    const ids = (req.body.ids || []).map(String);
+    await TimetableFacultyOrder.findOneAndUpdate({ key: 'default' }, { $set: { ids } }, { upsert: true, setDefaultsOnInsert: true });
+    res.json({ success: true });
+  } catch (e) {
+    next(e);
+  }
+};
+
+// @route DELETE /api/timetable/faculty-order   (admin) back to the default department order
+export const resetFacultyOrder = async (req, res, next) => {
+  try {
+    await TimetableFacultyOrder.deleteOne({ key: 'default' });
+    res.json({ success: true });
   } catch (e) {
     next(e);
   }
@@ -254,7 +284,7 @@ export const exportTimetable = async (req, res, next) => {
     const sc = scope(req.query);
     const [slots, faculty, settings] = await Promise.all([
       loadScope(sc),
-      User.find({ role: 'teacher' }).select('fullName phone email department').lean(),
+      orderedFaculty('fullName phone email department'),
       loadSettings(sc),
     ]);
     const opts = {
@@ -264,6 +294,7 @@ export const exportTimetable = async (req, res, next) => {
       faculty,
       settings,
       all: req.query.all === '1',
+      group: req.query.group,
       semKey: req.query.semKey,
       section: req.query.section,
       id: req.query.id,
@@ -271,7 +302,7 @@ export const exportTimetable = async (req, res, next) => {
     };
     const pdf = req.query.format === 'pdf';
     const buffer = pdf ? await buildTimetablePdf(opts) : Buffer.from(await buildTimetableWorkbook(opts));
-    const name = `${type}-timetable-${sc.academicYear}-${sc.semType}.${pdf ? 'pdf' : 'xlsx'}`;
+    const name = `${type}${req.query.group ? '-' + req.query.group : ''}-timetable-${sc.academicYear}-${sc.semType}.${pdf ? 'pdf' : 'xlsx'}`;
     res.setHeader('Content-Type', pdf ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
     res.send(buffer);
