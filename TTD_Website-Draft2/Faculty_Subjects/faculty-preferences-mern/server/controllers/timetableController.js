@@ -8,6 +8,7 @@ import Subject from '../models/Subject.js';
 import TimetableFacultyOrder from '../models/TimetableFacultyOrder.js';
 import { orderFaculty, isItFaculty } from '../services/timetableFacultyOrder.js';
 import { planImport, buildTemplate } from '../services/timetableImport.js';
+import { isValidSignature } from '../services/timetableImages.js';
 import { getAcademicYear } from '../utils/academicYear.js';
 import {
   checkPlacement,
@@ -236,15 +237,17 @@ const loadSettings = async (sc) => {
       wef: saved.wef || '',
       coordinators: saved.coordinators?.length ? saved.coordinators : DEFAULT_COORDINATORS,
       classes: saved.classes || [],
+      signatures: saved.signatures || {},
     };
   }
-  // First time for this year/semester: start from the in-charges last saved (department-wide
-  // only; w.e.f., rooms, class in-charges and mentors change every semester so they start empty).
+  // First time for this year/semester: start from the in-charges and signatures last saved
+  // (department-wide only; w.e.f., rooms, class in-charges and mentors change every semester).
   const previous = await TimetableSettings.findOne({}).sort({ updatedAt: -1 }).lean();
   return {
     wef: '',
     coordinators: previous?.coordinators?.length ? previous.coordinators : DEFAULT_COORDINATORS,
     classes: [],
+    signatures: previous?.signatures || {},
   };
 };
 
@@ -257,16 +260,28 @@ export const getSettings = async (req, res, next) => {
   }
 };
 
-// @route PUT /api/timetable/settings   (admin) body: { wef, coordinators[], classes[] }
+// @route PUT /api/timetable/settings   (admin) body: any of { wef, coordinators[], classes[], signatures }
+// Only the fields sent are changed, so the signature card and the details card save independently.
 export const saveSettings = async (req, res, next) => {
   try {
     const sc = scope(req.body);
-    const { wef, coordinators, classes } = req.body;
-    const doc = await TimetableSettings.findOneAndUpdate(
-      sc,
-      { $set: { wef: wef || '', coordinators: coordinators || [], classes: classes || [] } },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
-    ).lean();
+    const { wef, coordinators, classes, signatures } = req.body;
+    const set = {};
+    if (wef !== undefined) set.wef = wef || '';
+    if (coordinators !== undefined) set.coordinators = coordinators || [];
+    if (classes !== undefined) set.classes = classes || [];
+    if (signatures !== undefined) {
+      const clean = {};
+      for (const k of ['ttIncharge', 'hod']) {
+        const v = signatures?.[k] || '';
+        if (v && !isValidSignature(v)) {
+          return res.status(400).json({ success: false, message: 'Signature must be a PNG or JPEG image under 500 KB' });
+        }
+        clean[k] = v;
+      }
+      set.signatures = clean;
+    }
+    const doc = await TimetableSettings.findOneAndUpdate(sc, { $set: set }, { upsert: true, new: true, setDefaultsOnInsert: true }).lean();
     res.json({ success: true, data: doc });
   } catch (e) {
     next(e);

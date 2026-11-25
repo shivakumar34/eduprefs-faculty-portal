@@ -332,6 +332,7 @@ export default function TimetablePage() {
       </div>
 
       {isAdmin && view === 'faculty' && <FacultyOrderCard faculty={faculty} onSaved={refreshFaculty} />}
+      {isAdmin && <SignatureCard key={`sig-${meta.academicYear}-${meta.semType}`} meta={meta} params={params} />}
       {isAdmin && <ImportCard meta={meta} params={params} onDone={load} />}
       {isAdmin && view === 'class' && <SettingsCard key={`${meta.academicYear}-${meta.semType}`} meta={meta} params={params} semKey={semKey} section={section} />}
 
@@ -790,6 +791,97 @@ function FacultyOrderCard({ faculty, onSaved }) {
           <Button size="sm" variant="outline" onClick={reset}>Reset to default order</Button>
           {dirty && <Button size="sm" variant="ghost" onClick={() => { setList(faculty); setDirty(false); }}>Discard changes</Button>}
         </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+// Signature pictures printed at the bottom of every timetable (Excel and PDF):
+// Time Table in-charge on the left, Head of Department on the right.
+const SIGN_SLOTS = [
+  { key: 'ttIncharge', label: 'Time Table coordinator signature (bottom left)' },
+  { key: 'hod', label: 'Head of Department signature (bottom right)' },
+];
+
+// Reads a png/jpg, shrinks it to at most 500px wide and returns a data URL of the same type.
+function readSignature(file) {
+  return new Promise((resolve, reject) => {
+    if (!/^image\/(png|jpe?g)$/i.test(file.type)) return reject(new Error('Please choose a PNG, JPG or JPEG picture'));
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, 500 / img.width);
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(img.width * k);
+      canvas.height = Math.round(img.height * k);
+      const ctx = canvas.getContext('2d');
+      if (/png/i.test(file.type)) ctx.clearRect(0, 0, canvas.width, canvas.height);
+      else { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height); }
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      URL.revokeObjectURL(url);
+      resolve(canvas.toDataURL(/png/i.test(file.type) ? 'image/png' : 'image/jpeg', 0.9));
+    };
+    img.onerror = () => reject(new Error('Could not read that picture'));
+    img.src = url;
+  });
+}
+
+function SignatureCard({ meta, params }) {
+  const [sigs, setSigs] = useState(null);
+
+  useEffect(() => {
+    api.get('/timetable/settings', { params }).then((r) => setSigs(r.data.data.signatures || {})).catch(() => setSigs({}));
+  }, [params]);
+  if (!sigs) return null;
+
+  const save = async (next) => {
+    await api.put('/timetable/settings', { academicYear: meta.academicYear, semType: meta.semType, signatures: next });
+    setSigs(next);
+    toast.success('Signature saved. It appears on the next download.');
+  };
+
+  const pick = async (key, e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      await save({ ...sigs, [key]: await readSignature(file) });
+    } catch (err) {
+      toast.error(err.message || 'Could not save the signature');
+    }
+  };
+
+  return (
+    <Card className="mt-4">
+      <CardHeader>
+        <CardTitle className="text-base">Signatures on the timetables</CardTitle>
+        <CardDescription>
+          Upload a PNG, JPG or JPEG of the signature. A PNG with a transparent background looks best. It is printed on every class,
+          individual and lab timetable (Excel and PDF) and carried over to the next semester.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="grid md:grid-cols-2 gap-4">
+        {SIGN_SLOTS.map(({ key, label }) => (
+          <div key={key} className="space-y-2">
+            <Label>{label}</Label>
+            <div className="h-20 border rounded flex items-center justify-center bg-white">
+              {sigs[key] ? <img src={sigs[key]} alt={label} className="max-h-16 max-w-full" /> : <span className="text-xs text-muted-foreground">No signature uploaded</span>}
+            </div>
+            <div className="flex gap-2">
+              <label className="inline-flex">
+                <input type="file" accept="image/png,image/jpeg,.png,.jpg,.jpeg" className="hidden" onChange={(e) => pick(key, e)} />
+                <span className="inline-flex items-center rounded-md border px-3 h-9 text-sm cursor-pointer hover:bg-accent">
+                  <Upload className="w-4 h-4 mr-1" /> {sigs[key] ? 'Replace' : 'Upload'}
+                </span>
+              </label>
+              {sigs[key] && (
+                <Button size="sm" variant="ghost" onClick={() => save({ ...sigs, [key]: '' })}>
+                  <Trash2 className="w-4 h-4 mr-1" /> Remove
+                </Button>
+              )}
+            </div>
+          </div>
+        ))}
       </CardContent>
     </Card>
   );

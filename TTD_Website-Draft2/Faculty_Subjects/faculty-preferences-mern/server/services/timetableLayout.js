@@ -3,7 +3,11 @@
 // always look the same in both formats.
 //
 // Sheet columns (8): Day | P1 | P2 | P3 | lunch | P4 | P5 | P6
-export const COL_WIDTHS = [14, 24, 24, 24, 5, 24, 24, 24];
+// Column widths are chosen so the whole sheet has the proportions of an A4 page, which lets
+// Excel's "fit to page" fill the paper instead of leaving it half empty.
+export const COL_WIDTHS_PORTRAIT = [11, 15, 15, 15, 3.5, 15, 15, 15];
+export const COL_WIDTHS_LANDSCAPE = [13, 21, 21, 21, 4, 21, 21, 21];
+export const colWidthsFor = (orientation) => (orientation === 'landscape' ? COL_WIDTHS_LANDSCAPE : COL_WIDTHS_PORTRAIT);
 export const PERIOD_COL = { 1: 2, 2: 3, 3: 4, 4: 6, 5: 7, 6: 8 }; // 1-based sheet columns
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI'];
 
@@ -107,6 +111,7 @@ function classSheet(meta, slots, settings, semKey, section) {
       { head: [['Sub-Code', 1], ['Course Name', 2], ['Name of the Faculty', 2], ['Mail ID', 2], ['Mobile Number', 1]], rows: subjectRows },
       { head: [['Incharges and Co-Ordinators', 3], ['Name of the Faculty', 2], ['Mail ID', 2], ['Mobile Number', 1]], rows: [...inch, ...mentors] },
     ],
+    footerLeft: 'Time Table Incharges',
     footer: 'HEAD OF DEPT, IT',
   };
 }
@@ -139,6 +144,7 @@ function facultySheet(meta, slots, f) {
         center: true,
       },
     ],
+    footerLeft: 'Time Table Incharges',
     footer: 'Head of the Department',
   };
 }
@@ -157,11 +163,12 @@ function roomSheet(meta, slots, room) {
     ...common(meta),
     rows: gridRows(meta, mine, (s) => `${s.title} ${s.semKey || ''} ${s.section || ''}${batchSuffix(s)}\n${facultyNames(s)}`),
     tables: [],
+    footerLeft: 'Time Table Incharges',
     footer: 'Head of the Department',
   };
 }
 
-export function buildSheets({ type, meta, slots, faculty = [], settings = {}, all, group, semKey, section, id, room }) {
+function buildSheetsRaw({ type, meta, slots, faculty = [], settings = {}, all, group, semKey, section, id, room }) {
   if (type === 'class') {
     const targets = all ? meta.classes.flatMap((c) => c.sections.map((s) => [c.semKey, s])) : [[semKey, section]];
     return targets.map(([k, s]) => classSheet(meta, slots, settings, k, s));
@@ -176,4 +183,13 @@ export function buildSheets({ type, meta, slots, faculty = [], settings = {}, al
   }
   if (type === 'room') return (all ? meta.labRooms : [room]).map((r) => roomSheet(meta, slots, r));
   return [];
+}
+
+export function buildSheets(opts) {
+  const sheets = buildSheetsRaw(opts);
+  const signatures = (opts.settings && opts.settings.signatures) || {};
+  sheets.forEach((sh) => {
+    sh.signatures = signatures;
+  });
+  return sheets;
 }

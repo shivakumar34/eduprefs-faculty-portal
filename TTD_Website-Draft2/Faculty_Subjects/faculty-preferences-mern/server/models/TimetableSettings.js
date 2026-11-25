@@ -9,6 +9,8 @@ const settingsSchema = new mongoose.Schema(
     academicYear: { type: String, required: true },
     semType: { type: String, enum: ['Odd', 'Even'], required: true },
     wef: { type: String, default: '' },
+    // Signature pictures (png/jpeg data URLs) printed at the bottom of every timetable
+    signatures: { ttIncharge: { type: String, default: '' }, hod: { type: String, default: '' } },
     coordinators: [person],
     classes: [
       {
