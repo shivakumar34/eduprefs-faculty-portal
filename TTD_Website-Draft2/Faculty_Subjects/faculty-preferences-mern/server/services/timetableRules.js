@@ -1,0 +1,185 @@
+// Pure clash/rule checks for timetable placement. No database access here so the rules
+// can be unit tested and reused by the API.
+//
+// An entry is one period of one class:
+//   { day: 0-5 (Mon-Sat), period: 1-6, kind, title, faculty: [ids], semKey, section,
+//     batch, room, subject, blockId }
+//
+// Rules agreed with the timetable coordinator:
+//   HARD  - a faculty member can only be in one place per period (a blocked slot = busy)
+//   HARD  - a faculty member can be allotted at most MAX_PERIODS_PER_DAY periods a day
+//   HARD  - a class/batch and a room can only hold one entry per period
+//   HARD  - a multi-period block must stay inside one half of the day (no crossing lunch)
+//   SOFT  - a theory subject should be placed in period 1 at most once a week per section
+
+export const DAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+export const PERIODS_PER_DAY = 6;
+export const LUNCH_AFTER_PERIOD = 3;
+export const MAX_PERIODS_PER_DAY = 5;
+
+const ALL_SECTIONS = 'ALL'; // e.g. electives that run at the same time for every section
+
+const idOf = (v) => (v == null ? '' : String(v));
+
+export function sharesFaculty(a, b) {
+  const setB = new Set((b.faculty || []).map(idOf));
+  return (a.faculty || []).some((f) => setB.has(idOf(f)));
+}
+
+function sameClassScope(a, b) {
+  if (!a.semKey || !b.semKey || a.semKey !== b.semKey) return false;
+  return a.section === b.section || a.section === ALL_SECTIONS || b.section === ALL_SECTIONS;
+}
+
+// Two entries in the same class overlap unless they are different batches of the same class.
+export function classesOverlap(a, b) {
+  if (!sameClassScope(a, b)) return false;
+  if (!a.batch || !b.batch) return true;
+  return a.batch === b.batch;
+}
+
+const slotName = (e) => `${DAYS[e.day]} period ${e.period}`;
+const describe = (e) => e.title || e.kind || 'another entry';
+
+/**
+ * Check proposed entries against the entries already placed.
+ * @param {object[]} existing  entries already in the timetable
+ * @param {object[]} proposed  entries about to be placed (e.g. 3 periods for a lab)
+ * @param {object}   [opts]    { ignoreBlockId } to leave out the block being moved/edited
+ * @returns {{errors: object[], warnings: object[]}}
+ */
+export function checkPlacement(existing, proposed, opts = {}) {
+  const errors = [];
+  const warnings = [];
+  const others = opts.ignoreBlockId
+    ? existing.filter((e) => e.blockId !== opts.ignoreBlockId)
+    : existing;
+
+  // Structure of the block itself
+  const periods = proposed.map((p) => p.period).sort((a, b) => a - b);
+  for (const p of proposed) {
+    if (p.day < 0 || p.day >= DAYS.length || p.period < 1 || p.period > PERIODS_PER_DAY) {
+      errors.push({ code: 'bad-slot', message: `Invalid slot (${p.day}, ${p.period}).` });
+    }
+  }
+  if (periods.length > 1) {
+    const sameDay = proposed.every((p) => p.day === proposed[0].day);
+    const consecutive = periods.every((p, i) => i === 0 || p === periods[i - 1] + 1);
+    if (!sameDay || !consecutive) {
+      errors.push({ code: 'not-consecutive', message: 'A block must be consecutive periods on one day.' });
+    } else if (periods[0] <= LUNCH_AFTER_PERIOD && periods[periods.length - 1] > LUNCH_AFTER_PERIOD) {
+      errors.push({ code: 'crosses-lunch', message: 'A block cannot run across the lunch break.' });
+    }
+  }
+
+  for (const p of proposed) {
+    for (const e of others) {
+      if (e.day !== p.day || e.period !== p.period) continue;
+
+      if (sharesFaculty(p, e)) {
+        errors.push({
+          code: 'faculty-busy',
+          day: p.day,
+          period: p.period,
+          message: `Faculty already busy on ${slotName(p)}: ${describe(e)}${e.semKey ? ` (${e.semKey} ${e.section || ''})` : ''}.`,
+          with: e,
+        });
+      }
+      if (classesOverlap(p, e)) {
+        errors.push({
+          code: 'class-busy',
+          day: p.day,
+          period: p.period,
+          message: `${p.semKey} ${p.section}${p.batch ? ' ' + p.batch : ''} already has "${describe(e)}" on ${slotName(p)}.`,
+          with: e,
+        });
+      }
+      if (p.room && e.room && p.room === e.room) {
+        errors.push({
+          code: 'room-busy',
+          day: p.day,
+          period: p.period,
+          message: `Room ${p.room} is already used on ${slotName(p)} by "${describe(e)}".`,
+          with: e,
+        });
+      }
+    }
+  }
+
+  // Max periods per day for each faculty member (blocked/external slots count as periods)
+  const facultyIds = new Set(proposed.flatMap((p) => (p.faculty || []).map(idOf)));
+  for (const fid of facultyIds) {
+    const byDay = new Map();
+    for (const e of others) {
+      if ((e.faculty || []).map(idOf).includes(fid)) {
+        byDay.set(e.day, (byDay.get(e.day) || 0) + 1);
+      }
+    }
+    const added = new Map();
+    for (const p of proposed) {
+      if ((p.faculty || []).map(idOf).includes(fid)) added.set(p.day, (added.get(p.day) || 0) + 1);
+    }
+    for (const [day, n] of added) {
+      const total = (byDay.get(day) || 0) + n;
+      if (total > MAX_PERIODS_PER_DAY) {
+        errors.push({
+          code: 'max-per-day',
+          day,
+          message: `This would give a faculty member ${total} periods on ${DAYS[day]} (maximum ${MAX_PERIODS_PER_DAY}).`,
+        });
+      }
+    }
+  }
+
+  // Soft rule: theory in period 1 only once a week for a given subject and section
+  for (const p of proposed) {
+    if (p.kind !== 'theory' || p.period !== 1) continue;
+    const already = others.some(
+      (e) =>
+        e.kind === 'theory' &&
+        e.period === 1 &&
+        e.day !== p.day &&
+        e.semKey === p.semKey &&
+        e.section === p.section &&
+        idOf(e.subject) === idOf(p.subject) &&
+        p.subject
+    );
+    if (already) {
+      warnings.push({
+        code: 'period1-repeat',
+        day: p.day,
+        period: 1,
+        message: `${describe(p)} is already in period 1 on another day this week. Try to keep it to one first period a week.`,
+      });
+    }
+  }
+
+  return { errors, warnings };
+}
+
+/** Periods taken per faculty per day, for the workload/availability panel. */
+export function facultyLoadByDay(entries, facultyId) {
+  const out = Array(DAYS.length).fill(0);
+  for (const e of entries) {
+    if ((e.faculty || []).map(idOf).includes(idOf(facultyId))) out[e.day] += 1;
+  }
+  return out;
+}
+
+/** Slots (day, period) where the given faculty has nothing and is under the daily cap. */
+export function freeSlotsForFaculty(entries, facultyId) {
+  const busy = new Set(
+    entries
+      .filter((e) => (e.faculty || []).map(idOf).includes(idOf(facultyId)))
+      .map((e) => `${e.day}-${e.period}`)
+  );
+  const load = facultyLoadByDay(entries, facultyId);
+  const free = [];
+  for (let d = 0; d < DAYS.length; d++) {
+    if (load[d] >= MAX_PERIODS_PER_DAY) continue;
+    for (let p = 1; p <= PERIODS_PER_DAY; p++) {
+      if (!busy.has(`${d}-${p}`)) free.push({ day: d, period: p });
+    }
+  }
+  return free;
+}

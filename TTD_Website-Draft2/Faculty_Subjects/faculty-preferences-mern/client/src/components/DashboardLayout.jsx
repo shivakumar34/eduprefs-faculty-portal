@@ -17,6 +17,7 @@ import {
   Users,
   ListOrdered,
   BarChart3,
+  CalendarDays,
   User,
   LogOut,
   Menu,
@@ -32,12 +33,14 @@ const adminLinks = [
   { href: '/admin/preferences/forms', label: 'Preference Forms', icon: BarChart3 },
   { href: '/admin/preferences', label: 'View Submissions', icon: BarChart3 },
   { href: '/admin/allocate', label: 'Allocate Subjects', icon: ListOrdered },
+  { href: '/timetable', label: 'Timetable', icon: CalendarDays },
 ];
 
 const teacherLinks = [
   { href: '/dashboard', label: 'Home', icon: LayoutDashboard },
   { href: '/subjects', label: 'Subjects', icon: BookOpen },
   { href: '/preferences', label: 'My Preferences', icon: ListOrdered },
+  { href: '/timetable', label: 'Timetable', icon: CalendarDays },
   { href: '/profile', label: 'Profile', icon: User },
 ];
 

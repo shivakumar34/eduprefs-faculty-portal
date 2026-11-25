@@ -1,0 +1,266 @@
+import crypto from 'crypto';
+import TimetableSlot from '../models/TimetableSlot.js';
+import User from '../models/User.js';
+import TimetableSettings from '../models/TimetableSettings.js';
+import { DEFAULT_COORDINATORS } from '../services/timetableDefaults.js';
+import { buildTimetableWorkbook, buildTimetablePdf } from '../services/timetableExport.js';
+import { getAcademicYear } from '../utils/academicYear.js';
+import {
+  checkPlacement,
+  freeSlotsForFaculty,
+  facultyLoadByDay,
+  DAYS,
+  PERIODS_PER_DAY,
+  LUNCH_AFTER_PERIOD,
+  MAX_PERIODS_PER_DAY,
+} from '../services/timetableRules.js';
+
+// Defaults that match the existing CBIT-IT timetables. Kept here so they can move into a
+// settings screen later without touching the clients.
+const META = {
+  days: DAYS,
+  periods: [
+    { n: 1, label: '9:10-10:10' },
+    { n: 2, label: '10:10-11:10' },
+    { n: 3, label: '11:15-12:15' },
+    { n: 4, label: '1:00-2:00' },
+    { n: 5, label: '2:00-3:00' },
+    { n: 6, label: '3:05-4:05' },
+  ],
+  periodsPerDay: PERIODS_PER_DAY,
+  lunchAfterPeriod: LUNCH_AFTER_PERIOD,
+  maxPeriodsPerDay: MAX_PERIODS_PER_DAY,
+  classes: [
+    { semKey: 'III', sections: ['IT-1', 'IT-2', 'IT-3'] },
+    { semKey: 'V', sections: ['IT-1', 'IT-2', 'IT-3'] },
+    { semKey: 'VII', sections: ['IT-1', 'IT-2', 'IT-3'] },
+    { semKey: 'M.Tech I', sections: ['AI&ROB'] },
+    { semKey: 'M.Tech III', sections: ['AI&ROB'] },
+  ],
+  batches: ['B1', 'B2', 'B3'],
+  labRooms: ['IT-LAB-1 (L-103)', 'IT-LAB-2 (L-104)', 'IT-LAB-3 (L-106)', 'IT-LAB-4 (L-107)', 'IT-LAB-5 (L-108)', 'IT-LAB-6 (L-404)', 'IT-LAB-7', 'IT-LAB-8 (L-403)'],
+  activityTitles: ['LIBRARY', 'SPORTS', 'MENTORING', 'CLUB ACTIVITY', 'PLACEMENT ACTIVITY', 'PROGRAMMING ACTIVITY', 'PROJECT SEMINARS'],
+};
+
+const buildMeta = (q) => ({ ...META, ...scope(q) });
+
+const scope = (q) => ({
+  academicYear: q.academicYear || getAcademicYear(),
+  semType: q.semType === 'Even' ? 'Even' : 'Odd',
+});
+
+const plain = (s) => ({
+  ...s,
+  faculty: (s.faculty || []).map((f) => (f && f._id ? String(f._id) : String(f))),
+  subject: s.subject && s.subject._id ? String(s.subject._id) : s.subject ? String(s.subject) : null,
+});
+
+const loadScope = async (sc) =>
+  TimetableSlot.find(sc)
+    .populate('faculty', 'fullName department phone email')
+    .populate('subject', 'name code')
+    .lean();
+
+// @route GET /api/timetable/meta
+export const getMeta = (req, res) => res.json({ success: true, data: { ...META, ...scope(req.query) } });
+
+// @desc   All slots for an academic year + semester type (everybody logged in can view)
+// @route  GET /api/timetable/slots
+export const getSlots = async (req, res, next) => {
+  try {
+    const sc = scope(req.query);
+    const slots = await loadScope(sc);
+    res.json({ success: true, count: slots.length, data: slots });
+  } catch (e) {
+    next(e);
+  }
+};
+
+// @desc   Place a class, a lab block (any number of periods), or a blocked/external slot
+// @route  POST /api/timetable/place   (admin)
+// body: { day, startPeriod, count, kind, title, subject, faculty[], semKey, section, batch, room,
+//         force, replaceBlockId, academicYear, semType }
+export const placeBlock = async (req, res, next) => {
+  try {
+    const sc = scope(req.body);
+    const { day, startPeriod, kind, title, subject, semKey, section, batch, room, force, replaceBlockId } = req.body;
+    const count = Math.max(1, Math.min(PERIODS_PER_DAY, Number(req.body.count) || 1));
+    const faculty = (req.body.faculty || []).map(String);
+
+    if (!title || !kind || day == null || !startPeriod) {
+      return res.status(400).json({ success: false, message: 'day, startPeriod, kind and title are required' });
+    }
+    const needsClass = ['theory', 'lab', 'project', 'activity'].includes(kind);
+    if (needsClass && (!semKey || !section)) {
+      return res.status(400).json({ success: false, message: 'Choose the semester and section' });
+    }
+    if (['external', 'blocked'].includes(kind) && faculty.length === 0) {
+      return res.status(400).json({ success: false, message: 'Choose the faculty member whose slot is blocked' });
+    }
+
+    const blockId = replaceBlockId || crypto.randomUUID();
+    const proposed = Array.from({ length: count }, (_, i) => ({
+      ...sc,
+      day: Number(day),
+      period: Number(startPeriod) + i,
+      kind,
+      title: String(title).trim(),
+      subject: subject || undefined,
+      faculty,
+      semKey: needsClass ? semKey : undefined,
+      section: needsClass ? section : undefined,
+      batch: batch || undefined,
+      room: room || undefined,
+      blockId,
+    }));
+
+    const existing = (await TimetableSlot.find(sc).lean()).map(plain);
+    const { errors, warnings } = checkPlacement(existing, proposed, { ignoreBlockId: replaceBlockId });
+
+    if (errors.length) {
+      return res.status(409).json({ success: false, blocked: true, errors, warnings, message: errors[0].message });
+    }
+    if (warnings.length && !force) {
+      return res.status(409).json({ success: false, needsConfirm: true, errors: [], warnings, message: warnings[0].message });
+    }
+
+    if (replaceBlockId) await TimetableSlot.deleteMany({ ...sc, blockId: replaceBlockId });
+    const created = await TimetableSlot.insertMany(proposed.map((p) => ({ ...p, createdBy: req.user._id })));
+    res.status(201).json({ success: true, blockId, count: created.length, warnings });
+  } catch (e) {
+    next(e);
+  }
+};
+
+// @route DELETE /api/timetable/block/:blockId   (admin)
+export const deleteBlock = async (req, res, next) => {
+  try {
+    const r = await TimetableSlot.deleteMany({ blockId: req.params.blockId });
+    res.json({ success: true, deleted: r.deletedCount });
+  } catch (e) {
+    next(e);
+  }
+};
+
+// @desc   Day-wise load and free slots for one faculty member
+// @route  GET /api/timetable/faculty/:id/availability
+export const facultyAvailability = async (req, res, next) => {
+  try {
+    const entries = (await TimetableSlot.find(scope(req.query)).lean()).map(plain);
+    res.json({
+      success: true,
+      data: {
+        loadByDay: facultyLoadByDay(entries, req.params.id),
+        free: freeSlotsForFaculty(entries, req.params.id),
+      },
+    });
+  } catch (e) {
+    next(e);
+  }
+};
+
+// @route GET /api/timetable/my   (logged-in faculty sees their own individual timetable)
+export const myTimetable = async (req, res, next) => {
+  try {
+    const sc = scope(req.query);
+    const slots = await TimetableSlot.find({ ...sc, faculty: req.user._id })
+      .populate('faculty', 'fullName')
+      .populate('subject', 'name code')
+      .lean();
+    res.json({ success: true, data: slots });
+  } catch (e) {
+    next(e);
+  }
+};
+
+// @desc   Faculty directory for the timetable pickers (any logged-in user)
+// @route  GET /api/timetable/faculty
+export const listFaculty = async (req, res, next) => {
+  try {
+    const users = await User.find({ role: 'teacher' }).select('fullName department phone').sort({ fullName: 1 }).lean();
+    res.json({ success: true, data: users });
+  } catch (e) {
+    next(e);
+  }
+};
+
+const loadSettings = async (sc) => {
+  const saved = await TimetableSettings.findOne(sc).lean();
+  if (saved) {
+    return {
+      wef: saved.wef || '',
+      coordinators: saved.coordinators?.length ? saved.coordinators : DEFAULT_COORDINATORS,
+      classes: saved.classes || [],
+    };
+  }
+  // First time for this year/semester: start from the in-charges last saved (department-wide
+  // only; w.e.f., rooms, class in-charges and mentors change every semester so they start empty).
+  const previous = await TimetableSettings.findOne({}).sort({ updatedAt: -1 }).lean();
+  return {
+    wef: '',
+    coordinators: previous?.coordinators?.length ? previous.coordinators : DEFAULT_COORDINATORS,
+    classes: [],
+  };
+};
+
+// @route GET /api/timetable/settings
+export const getSettings = async (req, res, next) => {
+  try {
+    res.json({ success: true, data: await loadSettings(scope(req.query)) });
+  } catch (e) {
+    next(e);
+  }
+};
+
+// @route PUT /api/timetable/settings   (admin) body: { wef, coordinators[], classes[] }
+export const saveSettings = async (req, res, next) => {
+  try {
+    const sc = scope(req.body);
+    const { wef, coordinators, classes } = req.body;
+    const doc = await TimetableSettings.findOneAndUpdate(
+      sc,
+      { $set: { wef: wef || '', coordinators: coordinators || [], classes: classes || [] } },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    ).lean();
+    res.json({ success: true, data: doc });
+  } catch (e) {
+    next(e);
+  }
+};
+
+// @desc   Download timetables as Excel (default) or PDF (format=pdf); A4, fit to one page.
+// @route  GET /api/timetable/export?type=class|faculty|room&format=xlsx|pdf&all=1&semKey&section&id&room
+export const exportTimetable = async (req, res, next) => {
+  try {
+    const { type } = req.query;
+    if (!['class', 'faculty', 'room'].includes(type)) {
+      return res.status(400).json({ success: false, message: 'type must be class, faculty or room' });
+    }
+    const sc = scope(req.query);
+    const [slots, faculty, settings] = await Promise.all([
+      loadScope(sc),
+      User.find({ role: 'teacher' }).select('fullName phone email department').lean(),
+      loadSettings(sc),
+    ]);
+    const opts = {
+      type,
+      meta: buildMeta(req.query),
+      slots,
+      faculty,
+      settings,
+      all: req.query.all === '1',
+      semKey: req.query.semKey,
+      section: req.query.section,
+      id: req.query.id,
+      room: req.query.room,
+    };
+    const pdf = req.query.format === 'pdf';
+    const buffer = pdf ? await buildTimetablePdf(opts) : Buffer.from(await buildTimetableWorkbook(opts));
+    const name = `${type}-timetable-${sc.academicYear}-${sc.semType}.${pdf ? 'pdf' : 'xlsx'}`;
+    res.setHeader('Content-Type', pdf ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
+    res.send(buffer);
+  } catch (e) {
+    next(e);
+  }
+};
