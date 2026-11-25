@@ -39,6 +39,15 @@ export const FACULTY_ORDER = [
   'Ms. D. Srivalli',
 ];
 
+// Relieved / moved to another department: left out of the allocation sheets and the template.
+// (Their portal accounts are untouched. Remove an account on the Teachers page if wanted.)
+export const RELIEVED_FACULTY = [
+  'Dr. T. Satyanarayana Murthy',
+  'Dr. U. Sai Ram',
+  'Dr. B. Swathi Sowmya',
+  'Ms. P. Kiranmaie',
+];
+
 const tokens = (name = '') =>
   String(name)
     .toLowerCase()
@@ -80,3 +89,6 @@ export const sortFacultyByDepartmentOrder = (list) =>
     if (pb >= 0) return 1;
     return seniorityRank(a.designation) - seniorityRank(b.designation) || (a.fullName || '').localeCompare(b.fullName || '');
   });
+
+const relievedBags = RELIEVED_FACULTY.map((n) => tokens(n).sort().join(''));
+export const isRelieved = (name) => relievedBags.includes(tokens(name).sort().join(''));

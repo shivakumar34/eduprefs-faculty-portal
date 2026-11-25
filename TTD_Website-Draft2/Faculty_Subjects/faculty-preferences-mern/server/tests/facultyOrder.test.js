@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { facultyPosition, sortFacultyByDepartmentOrder, FACULTY_ORDER } from '../services/facultyOrder.js';
+import { isRelieved, facultyPosition, sortFacultyByDepartmentOrder, FACULTY_ORDER } from '../services/facultyOrder.js';
 
 test('loose name matching to the department list', () => {
   assert.equal(facultyPosition('Dr. Kolikipogu Ramakrishna'), 0);
@@ -21,4 +21,10 @@ test('sorted in department order, unknown names last', () => {
     { fullName: 'Dr. Suresh Pabboju', designation: 'Professor' },
   ]).map((t) => t.fullName);
   assert.deepEqual(out, ['Dr. Suresh Pabboju', 'Mrs. B. Swathi', 'Mr. Someone New']);
+});
+
+test('relieved faculty are recognised', () => {
+  assert.equal(isRelieved('Dr. U.Sai Ram'), true);
+  assert.equal(isRelieved('Dr. B. Swathi Sowmya'), true);
+  assert.equal(isRelieved('Mrs. B. Swathi'), false);
 });

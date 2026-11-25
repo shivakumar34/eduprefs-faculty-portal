@@ -5,7 +5,7 @@
 //   Sheet 2 "Subject-wise"        - every subject with its faculty, so gaps are visible
 import ExcelJS from 'exceljs';
 import { isTeachingFaculty } from './preferenceWorkbook.js';
-import { sortFacultyByDepartmentOrder } from './facultyOrder.js';
+import { sortFacultyByDepartmentOrder, isRelieved } from './facultyOrder.js';
 
 const NAVY = 'FF1F3864';
 const thin = { style: 'thin', color: { argb: 'FF7F7F7F' } };
@@ -43,7 +43,7 @@ export const buildAllocationReport = ({ subjects, teachers, allocations, academi
     bySubject.get(sid).push(tid);
   }
   const faculty = sortFacultyByDepartmentOrder(
-    teachers.filter((t) => isTeachingFaculty(t.designation) || byTeacher.has(String(t._id)))
+    teachers.filter((t) => byTeacher.has(String(t._id)) || (isTeachingFaculty(t.designation) && !isRelieved(t.fullName)))
   );
   const teacherById = new Map(teachers.map((t) => [String(t._id), t]));
 
