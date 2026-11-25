@@ -4,6 +4,11 @@ import User from '../models/User.js';
 import TimetableSettings from '../models/TimetableSettings.js';
 import { DEFAULT_COORDINATORS } from '../services/timetableDefaults.js';
 import { buildTimetableWorkbook, buildTimetablePdf } from '../services/timetableExport.js';
+import Subject from '../models/Subject.js';
+import TimetableFacultyOrder from '../models/TimetableFacultyOrder.js';
+import { orderFaculty, isItFaculty } from '../services/timetableFacultyOrder.js';
+import { planImport, buildTemplate } from '../services/timetableImport.js';
+import { isValidSignature } from '../services/timetableImages.js';
 import { getAcademicYear } from '../utils/academicYear.js';
 import {
   checkPlacement,
@@ -30,19 +35,32 @@ const META = {
   periodsPerDay: PERIODS_PER_DAY,
   lunchAfterPeriod: LUNCH_AFTER_PERIOD,
   maxPeriodsPerDay: MAX_PERIODS_PER_DAY,
-  classes: [
+  batches: ['B1', 'B2', 'B3'],
+  labRooms: ['IT-LAB-1 (L-103)', 'IT-LAB-2 (L-104)', 'IT-LAB-3 (L-106)', 'IT-LAB-4 (L-107)', 'IT-LAB-5 (L-108)', 'IT-LAB-6 (L-404)', 'IT-LAB-7', 'IT-LAB-8 (L-403)'],
+  activityTitles: ['LIBRARY', 'SPORTS', 'MENTORING', 'CLUB ACTIVITY', 'PLACEMENT ACTIVITY', 'PROGRAMMING ACTIVITY', 'PROJECT SEMINARS'],
+};
+
+const CLASSES = {
+  Odd: [
     { semKey: 'III', sections: ['IT-1', 'IT-2', 'IT-3'] },
     { semKey: 'V', sections: ['IT-1', 'IT-2', 'IT-3'] },
     { semKey: 'VII', sections: ['IT-1', 'IT-2', 'IT-3'] },
     { semKey: 'M.Tech I', sections: ['AI&ROB'] },
     { semKey: 'M.Tech III', sections: ['AI&ROB'] },
   ],
-  batches: ['B1', 'B2', 'B3'],
-  labRooms: ['IT-LAB-1 (L-103)', 'IT-LAB-2 (L-104)', 'IT-LAB-3 (L-106)', 'IT-LAB-4 (L-107)', 'IT-LAB-5 (L-108)', 'IT-LAB-6 (L-404)', 'IT-LAB-7', 'IT-LAB-8 (L-403)'],
-  activityTitles: ['LIBRARY', 'SPORTS', 'MENTORING', 'CLUB ACTIVITY', 'PLACEMENT ACTIVITY', 'PROGRAMMING ACTIVITY', 'PROJECT SEMINARS'],
+  Even: [
+    { semKey: 'IV', sections: ['IT-1', 'IT-2', 'IT-3'] },
+    { semKey: 'VI', sections: ['IT-1', 'IT-2', 'IT-3'] },
+    { semKey: 'VIII', sections: ['IT-1', 'IT-2', 'IT-3'] },
+    { semKey: 'M.Tech II', sections: ['AI&ROB'] },
+    { semKey: 'M.Tech IV', sections: ['AI&ROB'] },
+  ],
 };
 
-const buildMeta = (q) => ({ ...META, ...scope(q) });
+const buildMeta = (q) => {
+  const sc = scope(q);
+  return { ...META, ...sc, classes: CLASSES[sc.semType] };
+};
 
 const scope = (q) => ({
   academicYear: q.academicYear || getAcademicYear(),
@@ -62,7 +80,7 @@ const loadScope = async (sc) =>
     .lean();
 
 // @route GET /api/timetable/meta
-export const getMeta = (req, res) => res.json({ success: true, data: { ...META, ...scope(req.query) } });
+export const getMeta = (req, res) => res.json({ success: true, data: buildMeta(req.query) });
 
 // @desc   All slots for an academic year + semester type (everybody logged in can view)
 // @route  GET /api/timetable/slots
@@ -173,12 +191,40 @@ export const myTimetable = async (req, res, next) => {
   }
 };
 
-// @desc   Faculty directory for the timetable pickers (any logged-in user)
+const orderedFaculty = async (select) => {
+  const [users, saved] = await Promise.all([
+    User.find({ role: 'teacher' }).select(select).lean(),
+    TimetableFacultyOrder.findOne({ key: 'default' }).lean(),
+  ]);
+  return orderFaculty(users, saved?.ids || []).map((u) => ({ ...u, group: isItFaculty(u) ? 'it' : 'other' }));
+};
+
+// @desc   Faculty directory for the timetable pickers, in the timetable order
 // @route  GET /api/timetable/faculty
 export const listFaculty = async (req, res, next) => {
   try {
-    const users = await User.find({ role: 'teacher' }).select('fullName department phone').sort({ fullName: 1 }).lean();
-    res.json({ success: true, data: users });
+    res.json({ success: true, data: await orderedFaculty('fullName department phone email'), custom: !!(await TimetableFacultyOrder.exists({ key: 'default' })) });
+  } catch (e) {
+    next(e);
+  }
+};
+
+// @route PUT /api/timetable/faculty-order   (admin) body: { ids: [userId, ...] }
+export const saveFacultyOrder = async (req, res, next) => {
+  try {
+    const ids = (req.body.ids || []).map(String);
+    await TimetableFacultyOrder.findOneAndUpdate({ key: 'default' }, { $set: { ids } }, { upsert: true, setDefaultsOnInsert: true });
+    res.json({ success: true });
+  } catch (e) {
+    next(e);
+  }
+};
+
+// @route DELETE /api/timetable/faculty-order   (admin) back to the default department order
+export const resetFacultyOrder = async (req, res, next) => {
+  try {
+    await TimetableFacultyOrder.deleteOne({ key: 'default' });
+    res.json({ success: true });
   } catch (e) {
     next(e);
   }
@@ -191,15 +237,17 @@ const loadSettings = async (sc) => {
       wef: saved.wef || '',
       coordinators: saved.coordinators?.length ? saved.coordinators : DEFAULT_COORDINATORS,
       classes: saved.classes || [],
+      signatures: saved.signatures || {},
     };
   }
-  // First time for this year/semester: start from the in-charges last saved (department-wide
-  // only; w.e.f., rooms, class in-charges and mentors change every semester so they start empty).
+  // First time for this year/semester: start from the in-charges and signatures last saved
+  // (department-wide only; w.e.f., rooms, class in-charges and mentors change every semester).
   const previous = await TimetableSettings.findOne({}).sort({ updatedAt: -1 }).lean();
   return {
     wef: '',
     coordinators: previous?.coordinators?.length ? previous.coordinators : DEFAULT_COORDINATORS,
     classes: [],
+    signatures: previous?.signatures || {},
   };
 };
 
@@ -212,16 +260,28 @@ export const getSettings = async (req, res, next) => {
   }
 };
 
-// @route PUT /api/timetable/settings   (admin) body: { wef, coordinators[], classes[] }
+// @route PUT /api/timetable/settings   (admin) body: any of { wef, coordinators[], classes[], signatures }
+// Only the fields sent are changed, so the signature card and the details card save independently.
 export const saveSettings = async (req, res, next) => {
   try {
     const sc = scope(req.body);
-    const { wef, coordinators, classes } = req.body;
-    const doc = await TimetableSettings.findOneAndUpdate(
-      sc,
-      { $set: { wef: wef || '', coordinators: coordinators || [], classes: classes || [] } },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
-    ).lean();
+    const { wef, coordinators, classes, signatures } = req.body;
+    const set = {};
+    if (wef !== undefined) set.wef = wef || '';
+    if (coordinators !== undefined) set.coordinators = coordinators || [];
+    if (classes !== undefined) set.classes = classes || [];
+    if (signatures !== undefined) {
+      const clean = {};
+      for (const k of ['ttIncharge', 'hod']) {
+        const v = signatures?.[k] || '';
+        if (v && !isValidSignature(v)) {
+          return res.status(400).json({ success: false, message: 'Signature must be a PNG or JPEG image under 500 KB' });
+        }
+        clean[k] = v;
+      }
+      set.signatures = clean;
+    }
+    const doc = await TimetableSettings.findOneAndUpdate(sc, { $set: set }, { upsert: true, new: true, setDefaultsOnInsert: true }).lean();
     res.json({ success: true, data: doc });
   } catch (e) {
     next(e);
@@ -239,7 +299,7 @@ export const exportTimetable = async (req, res, next) => {
     const sc = scope(req.query);
     const [slots, faculty, settings] = await Promise.all([
       loadScope(sc),
-      User.find({ role: 'teacher' }).select('fullName phone email department').lean(),
+      orderedFaculty('fullName phone email department'),
       loadSettings(sc),
     ]);
     const opts = {
@@ -249,6 +309,7 @@ export const exportTimetable = async (req, res, next) => {
       faculty,
       settings,
       all: req.query.all === '1',
+      group: req.query.group,
       semKey: req.query.semKey,
       section: req.query.section,
       id: req.query.id,
@@ -256,10 +317,68 @@ export const exportTimetable = async (req, res, next) => {
     };
     const pdf = req.query.format === 'pdf';
     const buffer = pdf ? await buildTimetablePdf(opts) : Buffer.from(await buildTimetableWorkbook(opts));
-    const name = `${type}-timetable-${sc.academicYear}-${sc.semType}.${pdf ? 'pdf' : 'xlsx'}`;
+    const name = `${type}${req.query.group ? '-' + req.query.group : ''}-timetable-${sc.academicYear}-${sc.semType}.${pdf ? 'pdf' : 'xlsx'}`;
     res.setHeader('Content-Type', pdf ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
     res.send(buffer);
+  } catch (e) {
+    next(e);
+  }
+};
+
+// @desc   Excel template to fill in and import (any logged-in admin)
+// @route  GET /api/timetable/template
+export const downloadTemplate = async (req, res, next) => {
+  try {
+    const [users, subjects] = await Promise.all([
+      User.find({ role: 'teacher' }).select('fullName email').sort({ fullName: 1 }).lean(),
+      Subject.find({}).select('code name').sort({ code: 1 }).lean(),
+    ]);
+    const buffer = Buffer.from(await buildTemplate({ users, subjects, meta: buildMeta(req.query) }));
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', 'attachment; filename="timetable-import-template.xlsx"');
+    res.send(buffer);
+  } catch (e) {
+    next(e);
+  }
+};
+
+const planFromRequest = async (req) => {
+  const sc = scope(req.body);
+  const [users, subjects, existing] = await Promise.all([
+    User.find({ role: 'teacher' }).select('fullName email').lean(),
+    Subject.find({}).select('code name').lean(),
+    TimetableSlot.find(sc).lean(),
+  ]);
+  const rows = Array.isArray(req.body.rows) ? req.body.rows : [];
+  return { sc, plan: planImport(rows, { users, subjects, existing: existing.map(plain), scope: sc }) };
+};
+
+// @route POST /api/timetable/import/preview  body: { rows[], academicYear, semType }
+export const importPreview = async (req, res, next) => {
+  try {
+    const { plan } = await planFromRequest(req);
+    const c = (st) => plan.rows.filter((r) => r.status === st).length;
+    res.json({ success: true, summary: { ok: c('ok'), warning: c('warning'), error: c('error') }, data: plan.rows });
+  } catch (e) {
+    next(e);
+  }
+};
+
+// @route POST /api/timetable/import/commit  body: { rows[], academicYear, semType, acceptWarnings }
+export const importCommit = async (req, res, next) => {
+  try {
+    const { sc, plan } = await planFromRequest(req);
+    const accept = req.body.acceptWarnings === true;
+    const toSave = plan.proposed.filter((p) => p.status === 'ok' || (accept && p.status === 'warning'));
+    const docs = toSave.flatMap((p) => p.entries.map((e) => ({ ...sc, ...e, createdBy: req.user._id })));
+    if (docs.length) await TimetableSlot.insertMany(docs);
+    res.status(201).json({
+      success: true,
+      saved: toSave.length,
+      skipped: plan.rows.length - toSave.length,
+      data: plan.rows.filter((r) => r.status === 'error' || (r.status === 'warning' && !accept)),
+    });
   } catch (e) {
     next(e);
   }

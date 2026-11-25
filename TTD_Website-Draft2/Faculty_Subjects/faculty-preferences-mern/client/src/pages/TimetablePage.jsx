@@ -8,7 +8,8 @@ import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
 import { Badge } from '../components/ui/badge';
 import { toast } from 'sonner';
-import { Trash2, AlertTriangle, X, Download } from 'lucide-react';
+import { Trash2, AlertTriangle, X, Download, Upload, ArrowUp, ArrowDown } from 'lucide-react';
+import * as XLSX from 'xlsx';
 
 const KIND_LABEL = {
   theory: 'Theory',
@@ -104,6 +105,12 @@ function Grid({ meta, slots, onCellClick, showClass }) {
   );
 }
 
+// Academic years around the one being shown, e.g. 2025-2026, 2026-2027, 2027-2028.
+const yearOptions = (current) => {
+  const start = Number(String(current).slice(0, 4)) || new Date().getFullYear();
+  return [start - 3, start - 2, start - 1, start, start + 1, start + 2].map((y) => `${y}-${y + 1}`);
+};
+
 export default function TimetablePage() {
   const { user } = useAuth();
   const isAdmin = user?.role === 'admin';
@@ -120,26 +127,41 @@ export default function TimetablePage() {
   const [dialog, setDialog] = useState(null); // { day, period, existing[] }
   const [availability, setAvailability] = useState(null);
 
+  const [sel, setSel] = useState({ academicYear: '', semType: '' }); // empty = server default (current AY)
+  const params = useMemo(() => (sel.academicYear ? sel : {}), [sel]);
+
   const load = useCallback(async () => {
-    const [m, s] = await Promise.all([api.get('/timetable/meta'), api.get('/timetable/slots')]);
+    const [m, s] = await Promise.all([api.get('/timetable/meta', { params }), api.get('/timetable/slots', { params })]);
     setMeta(m.data.data);
     setSlots(s.data.data.map((x) => ({ ...x, faculty: x.faculty || [] })));
-  }, []);
+    setSel((cur) => (cur.academicYear ? cur : { academicYear: m.data.data.academicYear, semType: m.data.data.semType }));
+  }, [params]);
 
   useEffect(() => {
     load().catch(() => toast.error('Could not load timetable'));
-    api.get('/timetable/faculty').then((r) => setFaculty(r.data.data)).catch(() => {});
-    api.get('/subjects').then((r) => setSubjects(r.data.data || [])).catch(() => {});
   }, [load]);
+
+  const refreshFaculty = useCallback(
+    () => api.get('/timetable/faculty').then((r) => setFaculty(r.data.data)).catch(() => {}),
+    []
+  );
+
+  useEffect(() => {
+    refreshFaculty();
+    api.get('/subjects').then((r) => setSubjects(r.data.data || [])).catch(() => {});
+  }, [refreshFaculty]);
 
   useEffect(() => {
     if (!meta) return;
-    if (!semKey) {
+    const known = meta.classes.find((c) => c.semKey === semKey);
+    if (!known) {
       setSemKey(meta.classes[0].semKey);
       setSection(meta.classes[0].sections[0]);
+    } else if (!known.sections.includes(section)) {
+      setSection(known.sections[0]);
     }
     if (!room) setRoom(meta.labRooms[0]);
-  }, [meta, semKey, room]);
+  }, [meta, semKey, section, room]);
 
   useEffect(() => {
     if (user && !facultyId) setFacultyId(user._id || user.id || '');
@@ -147,9 +169,9 @@ export default function TimetablePage() {
 
   useEffect(() => {
     if (view === 'faculty' && facultyId) {
-      api.get(`/timetable/faculty/${facultyId}/availability`).then((r) => setAvailability(r.data.data)).catch(() => {});
+      api.get(`/timetable/faculty/${facultyId}/availability`, { params }).then((r) => setAvailability(r.data.data)).catch(() => {});
     }
-  }, [view, facultyId, slots]);
+  }, [view, facultyId, slots, params]);
 
   const visible = useMemo(() => {
     if (view === 'class') {
@@ -169,18 +191,19 @@ export default function TimetablePage() {
 
   const sections = meta.classes.find((c) => c.semKey === semKey)?.sections || [];
 
-  const download = async (all, format = 'xlsx') => {
-    const params = { type: view, format };
-    if (all) params.all = 1;
-    else if (view === 'class') Object.assign(params, { semKey, section });
-    else if (view === 'faculty') params.id = facultyId;
-    else params.room = room;
+  const download = async (all, format = 'xlsx', group) => {
+    const q = { type: view, format, ...params };
+    if (all) q.all = 1;
+    if (group) q.group = group;
+    else if (view === 'class') Object.assign(q, { semKey, section });
+    else if (view === 'faculty') q.id = facultyId;
+    else q.room = room;
     try {
-      const res = await api.get('/timetable/export', { params, responseType: 'blob' });
+      const res = await api.get('/timetable/export', { params: q, responseType: 'blob' });
       const url = URL.createObjectURL(res.data);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `${view}-timetable-${meta.academicYear}-${meta.semType}.${format}`;
+      a.download = `${view}${group ? '-' + group : ''}-timetable-${meta.academicYear}-${meta.semType}.${format}`;
       a.click();
       URL.revokeObjectURL(url);
     } catch {
@@ -199,7 +222,16 @@ export default function TimetablePage() {
     <DashboardLayout>
       <div className="space-y-4">
         <div>
-          <h1 className="text-2xl font-bold">Timetable {meta.academicYear} ({meta.semType} semester)</h1>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-2xl font-bold">Timetable</h1>
+            <select className={selectCls + ' w-36'} value={sel.academicYear} onChange={(e) => setSel({ ...sel, academicYear: e.target.value })}>
+              {yearOptions(meta.academicYear).map((y) => <option key={y}>{y}</option>)}
+            </select>
+            <select className={selectCls + ' w-36'} value={sel.semType} onChange={(e) => setSel({ ...sel, semType: e.target.value })}>
+              <option value="Odd">Odd semester</option>
+              <option value="Even">Even semester</option>
+            </select>
+          </div>
           <p className="text-muted-foreground text-sm">
             {isAdmin
               ? 'Click a period to allot it. Anything already allotted shows up in the faculty and lab-room views automatically.'
@@ -243,12 +275,31 @@ export default function TimetablePage() {
           <Button variant="outline" size="sm" onClick={() => download(false, 'pdf')}>
             <Download className="w-4 h-4 mr-1" /> This one (PDF)
           </Button>
-          <Button variant="outline" size="sm" onClick={() => download(true)}>
-            <Download className="w-4 h-4 mr-1" /> All {view === 'class' ? 'classes' : view === 'faculty' ? 'individual TTs' : 'lab rooms'} (Excel)
-          </Button>
-          <Button variant="outline" size="sm" onClick={() => download(true, 'pdf')}>
-            <Download className="w-4 h-4 mr-1" /> All (PDF)
-          </Button>
+          {view === 'faculty' ? (
+            <>
+              <Button variant="outline" size="sm" onClick={() => download(true, 'xlsx', 'it')}>
+                <Download className="w-4 h-4 mr-1" /> All IT faculty (Excel)
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => download(true, 'pdf', 'it')}>
+                <Download className="w-4 h-4 mr-1" /> All IT faculty (PDF)
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => download(true, 'xlsx', 'other')}>
+                <Download className="w-4 h-4 mr-1" /> Other-dept faculty (Excel)
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => download(true, 'pdf', 'other')}>
+                <Download className="w-4 h-4 mr-1" /> Other-dept faculty (PDF)
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button variant="outline" size="sm" onClick={() => download(true)}>
+                <Download className="w-4 h-4 mr-1" /> All {view === 'class' ? 'classes' : 'lab rooms'} (Excel)
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => download(true, 'pdf')}>
+                <Download className="w-4 h-4 mr-1" /> All (PDF)
+              </Button>
+            </>
+          )}
         </div>
 
         <Card>
@@ -280,11 +331,15 @@ export default function TimetablePage() {
         )}
       </div>
 
-      {isAdmin && view === 'class' && <SettingsCard meta={meta} semKey={semKey} section={section} />}
+      {isAdmin && view === 'faculty' && <FacultyOrderCard faculty={faculty} onSaved={refreshFaculty} />}
+      {isAdmin && <SignatureCard key={`sig-${meta.academicYear}-${meta.semType}`} meta={meta} params={params} />}
+      {isAdmin && <ImportCard meta={meta} params={params} onDone={load} />}
+      {isAdmin && view === 'class' && <SettingsCard key={`${meta.academicYear}-${meta.semType}`} meta={meta} params={params} semKey={semKey} section={section} />}
 
       {dialog && (
         <PlaceDialog
           meta={meta}
+          scopeParams={params}
           dialog={dialog}
           faculty={faculty}
           subjects={subjects}
@@ -298,7 +353,7 @@ export default function TimetablePage() {
   );
 }
 
-function PlaceDialog({ meta, dialog, faculty, subjects, defaults, onClose, onSaved, onRemove }) {
+function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, onClose, onSaved, onRemove }) {
   const [kind, setKind] = useState('theory');
   const [title, setTitle] = useState('');
   const [subject, setSubject] = useState('');
@@ -326,6 +381,7 @@ function PlaceDialog({ meta, dialog, faculty, subjects, defaults, onClose, onSav
     setProblems(null);
     try {
       await api.post('/timetable/place', {
+        ...scopeParams,
         day: dialog.day,
         startPeriod: dialog.period,
         count,
@@ -487,12 +543,12 @@ function PlaceDialog({ meta, dialog, faculty, subjects, defaults, onClose, onSav
 }
 
 // Department-wide in-charges (printed under every class TT) and per-class details.
-function SettingsCard({ meta, semKey, section }) {
+function SettingsCard({ meta, params, semKey, section }) {
   const [settings, setSettings] = useState(null);
 
   useEffect(() => {
-    api.get('/timetable/settings').then((r) => setSettings(r.data.data)).catch(() => {});
-  }, []);
+    api.get('/timetable/settings', { params }).then((r) => setSettings(r.data.data)).catch(() => {});
+  }, [params]);
   if (!settings) return null;
 
   const cls = settings.classes.find((c) => c.semKey === semKey && c.section === section) || {
@@ -560,6 +616,272 @@ function SettingsCard({ meta, semKey, section }) {
         </div>
 
         <Button onClick={save}>Save details</Button>
+      </CardContent>
+    </Card>
+  );
+}
+
+// Download the Excel template, fill it, upload it: rows are checked with the same rules as the
+// grid and shown here before anything is saved.
+function ImportCard({ meta, params, onDone }) {
+  const [rows, setRows] = useState(null); // parsed template rows
+  const [preview, setPreview] = useState(null);
+  const [busy, setBusy] = useState(false);
+
+  const downloadTemplate = async () => {
+    const res = await api.get('/timetable/template', { params, responseType: 'blob' });
+    const url = URL.createObjectURL(res.data);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `timetable-template-${meta.academicYear}-${meta.semType}.xlsx`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const onFile = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const wb = XLSX.read(await file.arrayBuffer());
+    const sheet = wb.Sheets['TT Data'] || wb.Sheets[wb.SheetNames[0]];
+    const keys = ['semKey', 'section', 'day', 'startPeriod', 'count', 'kind', 'subjectCode', 'title', 'batch', 'room', 'faculty'];
+    const raw = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' }).slice(1);
+    const parsed = raw.map((r) => Object.fromEntries(keys.map((k, i) => [k, r[i] ?? ''])));
+    setRows(parsed);
+    setBusy(true);
+    try {
+      const res = await api.post('/timetable/import/preview', { ...params, rows: parsed });
+      setPreview(res.data);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const commit = async (acceptWarnings) => {
+    setBusy(true);
+    try {
+      const res = await api.post('/timetable/import/commit', { ...params, rows, acceptWarnings });
+      toast.success(`Imported ${res.data.saved} block(s). ${res.data.skipped} skipped.`);
+      setRows(null);
+      setPreview(null);
+      onDone();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const badge = { ok: 'secondary', warning: 'outline', error: 'destructive' };
+  return (
+    <Card className="mt-4">
+      <CardHeader>
+        <CardTitle className="text-base">Fill in a template and import</CardTitle>
+        <CardDescription>
+          The template lists this semester's classes, your faculty and subjects as dropdowns. Rows that clash are rejected with the reason; the rest import.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <div className="flex gap-2 flex-wrap">
+          <Button variant="outline" size="sm" onClick={downloadTemplate}>
+            <Download className="w-4 h-4 mr-1" /> Download template
+          </Button>
+          <label className="inline-flex">
+            <input type="file" accept=".xlsx,.xls" className="hidden" onChange={onFile} />
+            <span className="inline-flex items-center rounded-md border px-3 h-9 text-sm cursor-pointer hover:bg-accent">
+              <Upload className="w-4 h-4 mr-1" /> Upload filled template
+            </span>
+          </label>
+        </div>
+
+        {preview && (
+          <div className="space-y-2">
+            <div className="flex gap-2 items-center flex-wrap text-sm">
+              <Badge variant="secondary">OK: {preview.summary.ok}</Badge>
+              <Badge variant="outline">Warnings: {preview.summary.warning}</Badge>
+              <Badge variant="destructive">Rejected: {preview.summary.error}</Badge>
+              <Button size="sm" disabled={busy || preview.summary.ok + preview.summary.warning === 0} onClick={() => commit(false)}>
+                Import the OK rows
+              </Button>
+              {preview.summary.warning > 0 && (
+                <Button size="sm" variant="outline" disabled={busy} onClick={() => commit(true)}>
+                  Import OK + warning rows
+                </Button>
+              )}
+              <Button size="sm" variant="ghost" onClick={() => { setRows(null); setPreview(null); }}>Cancel</Button>
+            </div>
+            <div className="max-h-72 overflow-y-auto border rounded text-xs">
+              <table className="w-full">
+                <tbody>
+                  {preview.data.map((r) => (
+                    <tr key={r.index} className="border-b align-top">
+                      <td className="p-1 w-10">{r.index}</td>
+                      <td className="p-1 w-24"><Badge variant={badge[r.status]}>{r.status}</Badge></td>
+                      <td className="p-1">{r.row.semKey} {r.row.section} {r.row.day} p{r.row.startPeriod}x{r.row.count || 1} {r.row.title || r.row.subjectCode}</td>
+                      <td className="p-1 text-muted-foreground">{r.messages.join(' ')}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+// Order faculty appear in individual timetables (and in the faculty dropdown). Starts as the
+// department list order; move people up/down or to a position, then save.
+function FacultyOrderCard({ faculty, onSaved }) {
+  const [list, setList] = useState(faculty);
+  const [dirty, setDirty] = useState(false);
+  useEffect(() => { if (!dirty) setList(faculty); }, [faculty, dirty]);
+
+  const move = (from, to) => {
+    if (to < 0 || to >= list.length || from === to) return;
+    const next = list.slice();
+    const [x] = next.splice(from, 1);
+    next.splice(to, 0, x);
+    setList(next);
+    setDirty(true);
+  };
+
+  const save = async () => {
+    await api.put('/timetable/faculty-order', { ids: list.map((f) => f._id) });
+    setDirty(false);
+    toast.success('Order saved. Used in individual timetables and downloads.');
+    onSaved();
+  };
+  const reset = async () => {
+    if (!window.confirm('Go back to the default department order?')) return;
+    await api.delete('/timetable/faculty-order');
+    setDirty(false);
+    onSaved();
+  };
+
+  return (
+    <Card className="mt-4">
+      <CardHeader>
+        <CardTitle className="text-base">Order of individual timetables</CardTitle>
+        <CardDescription>
+          Default is the department faculty list order. Use the arrows, or type a position and press Enter. Other-department
+          faculty are downloaded as a separate file but keep their relative order.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <div className="max-h-96 overflow-y-auto border rounded divide-y text-sm">
+          {list.map((f, i) => (
+            <div key={f._id} className="flex items-center gap-2 px-2 py-1">
+              <Input
+                key={`${f._id}-${i}`}
+                className="h-8 w-14 text-center"
+                defaultValue={i + 1}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') move(i, Math.max(1, Math.min(list.length, Number(e.currentTarget.value) || i + 1)) - 1);
+                }}
+              />
+              <span className="flex-1">{f.fullName}</span>
+              <Badge variant={f.group === 'other' ? 'outline' : 'secondary'}>{f.group === 'other' ? f.department || 'Other dept' : 'IT'}</Badge>
+              <Button size="icon" variant="ghost" disabled={i === 0} onClick={() => move(i, i - 1)}><ArrowUp className="w-4 h-4" /></Button>
+              <Button size="icon" variant="ghost" disabled={i === list.length - 1} onClick={() => move(i, i + 1)}><ArrowDown className="w-4 h-4" /></Button>
+            </div>
+          ))}
+        </div>
+        <div className="flex gap-2">
+          <Button size="sm" disabled={!dirty} onClick={save}>Save order</Button>
+          <Button size="sm" variant="outline" onClick={reset}>Reset to default order</Button>
+          {dirty && <Button size="sm" variant="ghost" onClick={() => { setList(faculty); setDirty(false); }}>Discard changes</Button>}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+// Signature pictures printed at the bottom of every timetable (Excel and PDF):
+// Time Table in-charge on the left, Head of Department on the right.
+const SIGN_SLOTS = [
+  { key: 'ttIncharge', label: 'Time Table coordinator signature (bottom left)' },
+  { key: 'hod', label: 'Head of Department signature (bottom right)' },
+];
+
+// Reads a png/jpg, shrinks it to at most 500px wide and returns a data URL of the same type.
+function readSignature(file) {
+  return new Promise((resolve, reject) => {
+    if (!/^image\/(png|jpe?g)$/i.test(file.type)) return reject(new Error('Please choose a PNG, JPG or JPEG picture'));
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, 500 / img.width);
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(img.width * k);
+      canvas.height = Math.round(img.height * k);
+      const ctx = canvas.getContext('2d');
+      if (/png/i.test(file.type)) ctx.clearRect(0, 0, canvas.width, canvas.height);
+      else { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height); }
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      URL.revokeObjectURL(url);
+      resolve(canvas.toDataURL(/png/i.test(file.type) ? 'image/png' : 'image/jpeg', 0.9));
+    };
+    img.onerror = () => reject(new Error('Could not read that picture'));
+    img.src = url;
+  });
+}
+
+function SignatureCard({ meta, params }) {
+  const [sigs, setSigs] = useState(null);
+
+  useEffect(() => {
+    api.get('/timetable/settings', { params }).then((r) => setSigs(r.data.data.signatures || {})).catch(() => setSigs({}));
+  }, [params]);
+  if (!sigs) return null;
+
+  const save = async (next) => {
+    await api.put('/timetable/settings', { academicYear: meta.academicYear, semType: meta.semType, signatures: next });
+    setSigs(next);
+    toast.success('Signature saved. It appears on the next download.');
+  };
+
+  const pick = async (key, e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      await save({ ...sigs, [key]: await readSignature(file) });
+    } catch (err) {
+      toast.error(err.message || 'Could not save the signature');
+    }
+  };
+
+  return (
+    <Card className="mt-4">
+      <CardHeader>
+        <CardTitle className="text-base">Signatures on the timetables</CardTitle>
+        <CardDescription>
+          Upload a PNG, JPG or JPEG of the signature. A PNG with a transparent background looks best. It is printed on every class,
+          individual and lab timetable (Excel and PDF) and carried over to the next semester.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="grid md:grid-cols-2 gap-4">
+        {SIGN_SLOTS.map(({ key, label }) => (
+          <div key={key} className="space-y-2">
+            <Label>{label}</Label>
+            <div className="h-20 border rounded flex items-center justify-center bg-white">
+              {sigs[key] ? <img src={sigs[key]} alt={label} className="max-h-16 max-w-full" /> : <span className="text-xs text-muted-foreground">No signature uploaded</span>}
+            </div>
+            <div className="flex gap-2">
+              <label className="inline-flex">
+                <input type="file" accept="image/png,image/jpeg,.png,.jpg,.jpeg" className="hidden" onChange={(e) => pick(key, e)} />
+                <span className="inline-flex items-center rounded-md border px-3 h-9 text-sm cursor-pointer hover:bg-accent">
+                  <Upload className="w-4 h-4 mr-1" /> {sigs[key] ? 'Replace' : 'Upload'}
+                </span>
+              </label>
+              {sigs[key] && (
+                <Button size="sm" variant="ghost" onClick={() => save({ ...sigs, [key]: '' })}>
+                  <Trash2 className="w-4 h-4 mr-1" /> Remove
+                </Button>
+              )}
+            </div>
+          </div>
+        ))}
       </CardContent>
     </Card>
   );
