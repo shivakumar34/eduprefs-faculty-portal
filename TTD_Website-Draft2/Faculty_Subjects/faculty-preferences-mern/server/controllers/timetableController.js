@@ -1,3 +1,4 @@
+import { myClassKeys, visibleSlots, restrictClasses } from '../services/timetableAccess.js';
 import crypto from 'crypto';
 import TimetableSlot from '../models/TimetableSlot.js';
 import User from '../models/User.js';
@@ -80,14 +81,31 @@ const loadScope = async (sc) =>
     .lean();
 
 // @route GET /api/timetable/meta
-export const getMeta = (req, res) => res.json({ success: true, data: buildMeta(req.query) });
+// Teachers (non-admin) only get their own timetable and the classes they are involved in.
+const isTeacher = (req) => req.user.role !== 'admin';
+const teacherKeys = async (req, sc) => {
+  const [slots, settings] = await Promise.all([loadScope(sc), loadSettings(sc)]);
+  return myClassKeys(req.user, slots, settings, CLASSES[sc.semType]);
+};
+const deny = (res) => res.status(403).json({ success: false, message: 'You can only view your own timetable and the classes you are involved in' });
+
+export const getMeta = async (req, res, next) => {
+  try {
+    const meta = buildMeta(req.query);
+    if (isTeacher(req)) meta.classes = restrictClasses(meta.classes, await teacherKeys(req, scope(req.query)));
+    res.json({ success: true, data: meta });
+  } catch (e) {
+    next(e);
+  }
+};
 
 // @desc   All slots for an academic year + semester type (everybody logged in can view)
 // @route  GET /api/timetable/slots
 export const getSlots = async (req, res, next) => {
   try {
     const sc = scope(req.query);
-    const slots = await loadScope(sc);
+    let slots = await loadScope(sc);
+    if (isTeacher(req)) slots = visibleSlots(req.user, slots, await teacherKeys(req, sc));
     res.json({ success: true, count: slots.length, data: slots });
   } catch (e) {
     next(e);
@@ -164,6 +182,7 @@ export const deleteBlock = async (req, res, next) => {
 // @route  GET /api/timetable/faculty/:id/availability
 export const facultyAvailability = async (req, res, next) => {
   try {
+    if (isTeacher(req) && String(req.user._id) !== req.params.id) return deny(res);
     const entries = (await TimetableSlot.find(scope(req.query)).lean()).map(plain);
     res.json({
       success: true,
@@ -203,6 +222,10 @@ const orderedFaculty = async (select) => {
 // @route  GET /api/timetable/faculty
 export const listFaculty = async (req, res, next) => {
   try {
+    if (isTeacher(req)) {
+      const me = (await orderedFaculty('fullName department phone email')).filter((u) => String(u._id) === String(req.user._id));
+      return res.json({ success: true, data: me, custom: false });
+    }
     res.json({ success: true, data: await orderedFaculty('fullName department phone email'), custom: !!(await TimetableFacultyOrder.exists({ key: 'default' })) });
   } catch (e) {
     next(e);
@@ -254,7 +277,13 @@ const loadSettings = async (sc) => {
 // @route GET /api/timetable/settings
 export const getSettings = async (req, res, next) => {
   try {
-    res.json({ success: true, data: await loadSettings(scope(req.query)) });
+    const sc = scope(req.query);
+    const data = await loadSettings(sc);
+    if (isTeacher(req)) {
+      const keys = await teacherKeys(req, sc);
+      data.classes = (data.classes || []).filter((c) => keys.has(`${c.semKey}|${c.section}`));
+    }
+    res.json({ success: true, data });
   } catch (e) {
     next(e);
   }
@@ -297,6 +326,11 @@ export const exportTimetable = async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'type must be class, faculty or room' });
     }
     const sc = scope(req.query);
+    if (isTeacher(req)) {
+      if (type === 'room' || req.query.all === '1' || req.query.group) return deny(res);
+      if (type === 'faculty') req.query.id = String(req.user._id);
+      else if (!(await teacherKeys(req, sc)).has(`${req.query.semKey}|${req.query.section}`)) return deny(res);
+    }
     const [slots, faculty, settings] = await Promise.all([
       loadScope(sc),
       orderedFaculty('fullName phone email department'),

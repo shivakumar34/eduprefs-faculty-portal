@@ -119,7 +119,7 @@ export default function TimetablePage() {
   const [slots, setSlots] = useState([]);
   const [faculty, setFaculty] = useState([]);
   const [subjects, setSubjects] = useState([]);
-  const [view, setView] = useState('class'); // class | faculty | room
+  const [view, setView] = useState(isAdmin ? 'class' : 'faculty'); // class | faculty | room (teachers start on their own)
   const [semKey, setSemKey] = useState('');
   const [section, setSection] = useState('');
   const [facultyId, setFacultyId] = useState('');
@@ -155,8 +155,10 @@ export default function TimetablePage() {
     if (!meta) return;
     const known = meta.classes.find((c) => c.semKey === semKey);
     if (!known) {
-      setSemKey(meta.classes[0].semKey);
-      setSection(meta.classes[0].sections[0]);
+      if (meta.classes[0]) {
+        setSemKey(meta.classes[0].semKey);
+        setSection(meta.classes[0].sections[0]);
+      }
     } else if (!known.sections.includes(section)) {
       setSection(known.sections[0]);
     }
@@ -235,14 +237,14 @@ export default function TimetablePage() {
           <p className="text-muted-foreground text-sm">
             {isAdmin
               ? 'Click a period to allot it. Anything already allotted shows up in the faculty and lab-room views automatically.'
-              : 'Department timetables (view only).'}
+              : 'Your timetable, and the classes you teach, take labs for, or are in-charge or mentor of (view only).'}
           </p>
         </div>
 
         <div className="flex flex-wrap gap-2 items-end">
-          {['class', 'faculty', 'room'].map((v) => (
+          {(isAdmin ? ['class', 'faculty', 'room'] : meta.classes.length ? ['faculty', 'class'] : ['faculty']).map((v) => (
             <Button key={v} variant={view === v ? 'default' : 'outline'} onClick={() => setView(v)}>
-              {v === 'class' ? 'Class timetable' : v === 'faculty' ? 'Individual timetable' : 'Lab room timetable'}
+              {v === 'class' ? (isAdmin ? 'Class timetable' : 'My classes') : v === 'faculty' ? (isAdmin ? 'Individual timetable' : 'My timetable') : 'Lab room timetable'}
             </Button>
           ))}
 
@@ -256,7 +258,7 @@ export default function TimetablePage() {
               </select>
             </>
           )}
-          {view === 'faculty' && (
+          {view === 'faculty' && isAdmin && (
             <select className={selectCls + ' w-72'} value={facultyId} onChange={(e) => setFacultyId(e.target.value)}>
               {faculty.map((f) => <option key={f._id} value={f._id}>{f.fullName}{f.department ? ` (${f.department})` : ''}</option>)}
             </select>
@@ -275,7 +277,7 @@ export default function TimetablePage() {
           <Button variant="outline" size="sm" onClick={() => download(false, 'pdf')}>
             <Download className="w-4 h-4 mr-1" /> This one (PDF)
           </Button>
-          {view === 'faculty' ? (
+          {!isAdmin ? null : view === 'faculty' ? (
             <>
               <Button variant="outline" size="sm" onClick={() => download(true, 'xlsx', 'it')}>
                 <Download className="w-4 h-4 mr-1" /> All IT faculty (Excel)
