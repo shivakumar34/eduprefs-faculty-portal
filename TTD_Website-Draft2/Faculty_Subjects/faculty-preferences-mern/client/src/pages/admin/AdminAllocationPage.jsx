@@ -8,7 +8,6 @@ import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
 import { Input } from '../../components/ui/input';
 import { Target, ArrowLeft, Bot, UserIcon, Trash2, CheckCircle2, Download, Eye, EyeOff } from 'lucide-react';
-import * as XLSX from 'xlsx';
 import AllocationSheetImport from '../../components/AllocationSheetImport';
 import FacultyAllocationReview from '../../components/FacultyAllocationReview';
 
@@ -211,28 +210,26 @@ const AdminAllocationPage = () => {
     }
   };
 
-  const handleExportExcel = () => {
+  // Same meeting sheet as the "Allocation sheet" button: faculty in department order,
+  // full subject names with B.E/M.Tech tag and workload.
+  const handleExportExcel = async () => {
     if (!selectedForm) return;
-
-    const exportData = getFormSubjects().map(subject => {
-      const allocatedTeacher = getAllocatedTeacher(subject._id);
-      return {
-        'Subject Code': subject.code,
-        'Subject Name': subject.name,
-        'Semester': subject.semester,
-        'Credits': subject.credits,
-        'Allocated Teacher Name': allocatedTeacher ? allocatedTeacher.fullName : 'Not Allocated',
-        'Teacher Email': allocatedTeacher ? allocatedTeacher.email : 'N/A',
-        'Teacher Department': allocatedTeacher ? allocatedTeacher.department : 'N/A',
-      };
-    });
-
-    const worksheet = XLSX.utils.json_to_sheet(exportData);
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, 'Allocations');
-    
-    // Generate buffer and open download dialog
-    XLSX.writeFile(workbook, `${selectedForm.name.replace(/[^a-zA-Z0-9]/g, '_')}_Allocations.xlsx`);
+    const toastId = toast.loading('Preparing allocation sheet...');
+    try {
+      const academicYear = getAcademicYear();
+      const res = await api.get(`/allocations/report/${selectedForm._id}`, { params: { academicYear }, responseType: 'blob' });
+      const url = URL.createObjectURL(res.data);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Subject_Allocation_${academicYear}.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      toast.success('Allocation sheet downloaded', { id: toastId });
+    } catch {
+      toast.error('Could not download the allocation sheet', { id: toastId });
+    }
   };
 
   if (loading) {
