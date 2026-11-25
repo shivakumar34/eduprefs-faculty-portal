@@ -23,7 +23,7 @@ connectDB();
 const app = express();
 
 // Body parser middleware
-app.use(express.json());
+app.use(express.json({ limit: '5mb' }));
 app.use(express.urlencoded({ extended: true }));
 
 // Enable CORS (comma-separated list in CORS_ORIGIN; if unset every origin is allowed)

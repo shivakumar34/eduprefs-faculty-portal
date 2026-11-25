@@ -8,7 +8,8 @@ import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
 import { Badge } from '../components/ui/badge';
 import { toast } from 'sonner';
-import { Trash2, AlertTriangle, X, Download } from 'lucide-react';
+import { Trash2, AlertTriangle, X, Download, Upload } from 'lucide-react';
+import * as XLSX from 'xlsx';
 
 const KIND_LABEL = {
   theory: 'Theory',
@@ -104,6 +105,12 @@ function Grid({ meta, slots, onCellClick, showClass }) {
   );
 }
 
+// Academic years around the one being shown, e.g. 2025-2026, 2026-2027, 2027-2028.
+const yearOptions = (current) => {
+  const start = Number(String(current).slice(0, 4)) || new Date().getFullYear();
+  return [start - 3, start - 2, start - 1, start, start + 1, start + 2].map((y) => `${y}-${y + 1}`);
+};
+
 export default function TimetablePage() {
   const { user } = useAuth();
   const isAdmin = user?.role === 'admin';
@@ -120,26 +127,36 @@ export default function TimetablePage() {
   const [dialog, setDialog] = useState(null); // { day, period, existing[] }
   const [availability, setAvailability] = useState(null);
 
+  const [sel, setSel] = useState({ academicYear: '', semType: '' }); // empty = server default (current AY)
+  const params = useMemo(() => (sel.academicYear ? sel : {}), [sel]);
+
   const load = useCallback(async () => {
-    const [m, s] = await Promise.all([api.get('/timetable/meta'), api.get('/timetable/slots')]);
+    const [m, s] = await Promise.all([api.get('/timetable/meta', { params }), api.get('/timetable/slots', { params })]);
     setMeta(m.data.data);
     setSlots(s.data.data.map((x) => ({ ...x, faculty: x.faculty || [] })));
-  }, []);
+    setSel((cur) => (cur.academicYear ? cur : { academicYear: m.data.data.academicYear, semType: m.data.data.semType }));
+  }, [params]);
 
   useEffect(() => {
     load().catch(() => toast.error('Could not load timetable'));
-    api.get('/timetable/faculty').then((r) => setFaculty(r.data.data)).catch(() => {});
-    api.get('/subjects').then((r) => setSubjects(r.data.data || [])).catch(() => {});
   }, [load]);
 
   useEffect(() => {
+    api.get('/timetable/faculty').then((r) => setFaculty(r.data.data)).catch(() => {});
+    api.get('/subjects').then((r) => setSubjects(r.data.data || [])).catch(() => {});
+  }, []);
+
+  useEffect(() => {
     if (!meta) return;
-    if (!semKey) {
+    const known = meta.classes.find((c) => c.semKey === semKey);
+    if (!known) {
       setSemKey(meta.classes[0].semKey);
       setSection(meta.classes[0].sections[0]);
+    } else if (!known.sections.includes(section)) {
+      setSection(known.sections[0]);
     }
     if (!room) setRoom(meta.labRooms[0]);
-  }, [meta, semKey, room]);
+  }, [meta, semKey, section, room]);
 
   useEffect(() => {
     if (user && !facultyId) setFacultyId(user._id || user.id || '');
@@ -147,9 +164,9 @@ export default function TimetablePage() {
 
   useEffect(() => {
     if (view === 'faculty' && facultyId) {
-      api.get(`/timetable/faculty/${facultyId}/availability`).then((r) => setAvailability(r.data.data)).catch(() => {});
+      api.get(`/timetable/faculty/${facultyId}/availability`, { params }).then((r) => setAvailability(r.data.data)).catch(() => {});
     }
-  }, [view, facultyId, slots]);
+  }, [view, facultyId, slots, params]);
 
   const visible = useMemo(() => {
     if (view === 'class') {
@@ -170,13 +187,13 @@ export default function TimetablePage() {
   const sections = meta.classes.find((c) => c.semKey === semKey)?.sections || [];
 
   const download = async (all, format = 'xlsx') => {
-    const params = { type: view, format };
-    if (all) params.all = 1;
-    else if (view === 'class') Object.assign(params, { semKey, section });
-    else if (view === 'faculty') params.id = facultyId;
-    else params.room = room;
+    const q = { type: view, format, ...params };
+    if (all) q.all = 1;
+    else if (view === 'class') Object.assign(q, { semKey, section });
+    else if (view === 'faculty') q.id = facultyId;
+    else q.room = room;
     try {
-      const res = await api.get('/timetable/export', { params, responseType: 'blob' });
+      const res = await api.get('/timetable/export', { params: q, responseType: 'blob' });
       const url = URL.createObjectURL(res.data);
       const a = document.createElement('a');
       a.href = url;
@@ -199,7 +216,16 @@ export default function TimetablePage() {
     <DashboardLayout>
       <div className="space-y-4">
         <div>
-          <h1 className="text-2xl font-bold">Timetable {meta.academicYear} ({meta.semType} semester)</h1>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-2xl font-bold">Timetable</h1>
+            <select className={selectCls + ' w-36'} value={sel.academicYear} onChange={(e) => setSel({ ...sel, academicYear: e.target.value })}>
+              {yearOptions(meta.academicYear).map((y) => <option key={y}>{y}</option>)}
+            </select>
+            <select className={selectCls + ' w-36'} value={sel.semType} onChange={(e) => setSel({ ...sel, semType: e.target.value })}>
+              <option value="Odd">Odd semester</option>
+              <option value="Even">Even semester</option>
+            </select>
+          </div>
           <p className="text-muted-foreground text-sm">
             {isAdmin
               ? 'Click a period to allot it. Anything already allotted shows up in the faculty and lab-room views automatically.'
@@ -280,11 +306,13 @@ export default function TimetablePage() {
         )}
       </div>
 
-      {isAdmin && view === 'class' && <SettingsCard meta={meta} semKey={semKey} section={section} />}
+      {isAdmin && <ImportCard meta={meta} params={params} onDone={load} />}
+      {isAdmin && view === 'class' && <SettingsCard key={`${meta.academicYear}-${meta.semType}`} meta={meta} params={params} semKey={semKey} section={section} />}
 
       {dialog && (
         <PlaceDialog
           meta={meta}
+          scopeParams={params}
           dialog={dialog}
           faculty={faculty}
           subjects={subjects}
@@ -298,7 +326,7 @@ export default function TimetablePage() {
   );
 }
 
-function PlaceDialog({ meta, dialog, faculty, subjects, defaults, onClose, onSaved, onRemove }) {
+function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, onClose, onSaved, onRemove }) {
   const [kind, setKind] = useState('theory');
   const [title, setTitle] = useState('');
   const [subject, setSubject] = useState('');
@@ -326,6 +354,7 @@ function PlaceDialog({ meta, dialog, faculty, subjects, defaults, onClose, onSav
     setProblems(null);
     try {
       await api.post('/timetable/place', {
+        ...scopeParams,
         day: dialog.day,
         startPeriod: dialog.period,
         count,
@@ -487,12 +516,12 @@ function PlaceDialog({ meta, dialog, faculty, subjects, defaults, onClose, onSav
 }
 
 // Department-wide in-charges (printed under every class TT) and per-class details.
-function SettingsCard({ meta, semKey, section }) {
+function SettingsCard({ meta, params, semKey, section }) {
   const [settings, setSettings] = useState(null);
 
   useEffect(() => {
-    api.get('/timetable/settings').then((r) => setSettings(r.data.data)).catch(() => {});
-  }, []);
+    api.get('/timetable/settings', { params }).then((r) => setSettings(r.data.data)).catch(() => {});
+  }, [params]);
   if (!settings) return null;
 
   const cls = settings.classes.find((c) => c.semKey === semKey && c.section === section) || {
@@ -560,6 +589,114 @@ function SettingsCard({ meta, semKey, section }) {
         </div>
 
         <Button onClick={save}>Save details</Button>
+      </CardContent>
+    </Card>
+  );
+}
+
+// Download the Excel template, fill it, upload it: rows are checked with the same rules as the
+// grid and shown here before anything is saved.
+function ImportCard({ meta, params, onDone }) {
+  const [rows, setRows] = useState(null); // parsed template rows
+  const [preview, setPreview] = useState(null);
+  const [busy, setBusy] = useState(false);
+
+  const downloadTemplate = async () => {
+    const res = await api.get('/timetable/template', { params, responseType: 'blob' });
+    const url = URL.createObjectURL(res.data);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `timetable-template-${meta.academicYear}-${meta.semType}.xlsx`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const onFile = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const wb = XLSX.read(await file.arrayBuffer());
+    const sheet = wb.Sheets['TT Data'] || wb.Sheets[wb.SheetNames[0]];
+    const keys = ['semKey', 'section', 'day', 'startPeriod', 'count', 'kind', 'subjectCode', 'title', 'batch', 'room', 'faculty'];
+    const raw = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' }).slice(1);
+    const parsed = raw.map((r) => Object.fromEntries(keys.map((k, i) => [k, r[i] ?? ''])));
+    setRows(parsed);
+    setBusy(true);
+    try {
+      const res = await api.post('/timetable/import/preview', { ...params, rows: parsed });
+      setPreview(res.data);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const commit = async (acceptWarnings) => {
+    setBusy(true);
+    try {
+      const res = await api.post('/timetable/import/commit', { ...params, rows, acceptWarnings });
+      toast.success(`Imported ${res.data.saved} block(s). ${res.data.skipped} skipped.`);
+      setRows(null);
+      setPreview(null);
+      onDone();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const badge = { ok: 'secondary', warning: 'outline', error: 'destructive' };
+  return (
+    <Card className="mt-4">
+      <CardHeader>
+        <CardTitle className="text-base">Fill in a template and import</CardTitle>
+        <CardDescription>
+          The template lists this semester's classes, your faculty and subjects as dropdowns. Rows that clash are rejected with the reason; the rest import.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <div className="flex gap-2 flex-wrap">
+          <Button variant="outline" size="sm" onClick={downloadTemplate}>
+            <Download className="w-4 h-4 mr-1" /> Download template
+          </Button>
+          <label className="inline-flex">
+            <input type="file" accept=".xlsx,.xls" className="hidden" onChange={onFile} />
+            <span className="inline-flex items-center rounded-md border px-3 h-9 text-sm cursor-pointer hover:bg-accent">
+              <Upload className="w-4 h-4 mr-1" /> Upload filled template
+            </span>
+          </label>
+        </div>
+
+        {preview && (
+          <div className="space-y-2">
+            <div className="flex gap-2 items-center flex-wrap text-sm">
+              <Badge variant="secondary">OK: {preview.summary.ok}</Badge>
+              <Badge variant="outline">Warnings: {preview.summary.warning}</Badge>
+              <Badge variant="destructive">Rejected: {preview.summary.error}</Badge>
+              <Button size="sm" disabled={busy || preview.summary.ok + preview.summary.warning === 0} onClick={() => commit(false)}>
+                Import the OK rows
+              </Button>
+              {preview.summary.warning > 0 && (
+                <Button size="sm" variant="outline" disabled={busy} onClick={() => commit(true)}>
+                  Import OK + warning rows
+                </Button>
+              )}
+              <Button size="sm" variant="ghost" onClick={() => { setRows(null); setPreview(null); }}>Cancel</Button>
+            </div>
+            <div className="max-h-72 overflow-y-auto border rounded text-xs">
+              <table className="w-full">
+                <tbody>
+                  {preview.data.map((r) => (
+                    <tr key={r.index} className="border-b align-top">
+                      <td className="p-1 w-10">{r.index}</td>
+                      <td className="p-1 w-24"><Badge variant={badge[r.status]}>{r.status}</Badge></td>
+                      <td className="p-1">{r.row.semKey} {r.row.section} {r.row.day} p{r.row.startPeriod}x{r.row.count || 1} {r.row.title || r.row.subjectCode}</td>
+                      <td className="p-1 text-muted-foreground">{r.messages.join(' ')}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
       </CardContent>
     </Card>
   );

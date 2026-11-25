@@ -10,6 +10,9 @@ import {
   exportTimetable,
   getSettings,
   saveSettings,
+  downloadTemplate,
+  importPreview,
+  importCommit,
 } from '../controllers/timetableController.js';
 import { protect, authorize } from '../middleware/auth.js';
 
@@ -23,6 +26,9 @@ router.get('/my', myTimetable);
 router.get('/faculty', listFaculty);
 router.get('/export', exportTimetable);
 router.get('/settings', getSettings);
+router.get('/template', authorize('admin'), downloadTemplate);
+router.post('/import/preview', authorize('admin'), importPreview);
+router.post('/import/commit', authorize('admin'), importCommit);
 router.get('/faculty/:id/availability', facultyAvailability);
 
 router.put('/settings', authorize('admin'), saveSettings);
