@@ -150,7 +150,7 @@ export default function TimetablePage() {
 
   useEffect(() => {
     refreshFaculty();
-    api.get('/subjects').then((r) => setSubjects(r.data.data || [])).catch(() => {});
+    api.get('/timetable/subjects').then((r) => setSubjects(r.data.data || [])).catch(() => {});
   }, [refreshFaculty]);
 
   useEffect(() => {
@@ -385,7 +385,7 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
   const suggested = allotted[subject] || [];
 
   // One EduPrefs subject can be theory + lab: the type chosen above decides which part is being allotted.
-  const labelFor = (s, k) => (k === 'lab' && !/\blab\b/i.test(s.name) ? `${s.name} LAB` : s.name);
+  const labelFor = (s, k) => { const a = s.shortName || s.abbr || s.name; return k === 'lab' && !/\blab\b/i.test(a) ? `${a} LAB` : a; };
   const hasTheory = (s) => !(s.theoryHours > 0) ? !(s.labHours > 0) : true;
   const hasLab = (s) => !(s.labHours > 0) ? !(s.theoryHours > 0) : true;
   const chosen = subjects.find((x) => x._id === subject);

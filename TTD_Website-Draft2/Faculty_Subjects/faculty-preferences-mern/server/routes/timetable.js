@@ -16,6 +16,7 @@ import {
   saveFacultyOrder,
   subjectFaculty,
   addExternalFaculty,
+  timetableSubjects,
   resetFacultyOrder,
 } from '../controllers/timetableController.js';
 import { protect, authorize } from '../middleware/auth.js';
@@ -31,6 +32,7 @@ router.get('/faculty', listFaculty);
 router.get('/export', exportTimetable);
 router.get('/settings', getSettings);
 router.post('/external-faculty', authorize('admin'), addExternalFaculty);
+router.get('/subjects', authorize('admin'), timetableSubjects);
 router.get('/subject-faculty', authorize('admin'), subjectFaculty);
 router.get('/template', authorize('admin'), downloadTemplate);
 router.post('/import/preview', authorize('admin'), importPreview);

@@ -1,3 +1,4 @@
+import { subjectAbbr } from '../services/subjectAbbr.js';
 import { sameName } from '../services/timetableAccess.js';
 import { myClassKeys, visibleSlots, restrictClasses } from '../services/timetableAccess.js';
 import crypto from 'crypto';
@@ -79,7 +80,7 @@ const plain = (s) => ({
 const loadScope = async (sc) =>
   TimetableSlot.find(sc)
     .populate('faculty', 'fullName department phone email')
-    .populate('subject', 'name code')
+    .populate('subject', 'name code shortName')
     .lean();
 
 // @route GET /api/timetable/meta
@@ -204,7 +205,7 @@ export const myTimetable = async (req, res, next) => {
     const sc = scope(req.query);
     const slots = await TimetableSlot.find({ ...sc, faculty: req.user._id })
       .populate('faculty', 'fullName')
-      .populate('subject', 'name code')
+      .populate('subject', 'name code shortName')
       .lean();
     res.json({ success: true, data: slots });
   } catch (e) {
@@ -251,6 +252,17 @@ export const subjectFaculty = async (req, res, next) => {
 //         and get an individual timetable. They have no usable login (random password) and are not
 //         listed as department teaching staff on the allocation sheets.
 // @route  POST /api/timetable/external-faculty  (admin) body: { fullName, department, email?, phone? }
+// @desc   Subjects with the short name used in the grid (for the allot dialog)
+// @route  GET /api/timetable/subjects  (admin)
+export const timetableSubjects = async (req, res, next) => {
+  try {
+    const rows = await Subject.find().sort({ semesterNumber: 1, name: 1 }).lean();
+    res.json({ success: true, data: rows.map((s) => ({ ...s, abbr: subjectAbbr(s, 'theory') })) });
+  } catch (e) {
+    next(e);
+  }
+};
+
 export const addExternalFaculty = async (req, res, next) => {
   try {
     const fullName = String(req.body.fullName || '').trim();
