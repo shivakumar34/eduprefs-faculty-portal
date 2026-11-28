@@ -1,5 +1,5 @@
 import { subjectAbbr } from '../services/subjectAbbr.js';
-import { findCourse, courseList } from '../services/timetableScheme.js';
+import { findCourse, courseList, inferCourse } from '../services/timetableScheme.js';
 import { sameName } from '../services/timetableAccess.js';
 import { myClassKeys, visibleSlots, restrictClasses } from '../services/timetableAccess.js';
 import crypto from 'crypto';
@@ -80,10 +80,12 @@ const plain = (s) => ({
 });
 
 const loadScope = async (sc) =>
-  TimetableSlot.find(sc)
-    .populate('faculty', 'fullName department phone email')
-    .populate('subject', 'name code shortName')
-    .lean();
+  (
+    await TimetableSlot.find(sc)
+      .populate('faculty', 'fullName department phone email')
+      .populate('subject', 'name code shortName')
+      .lean()
+  ).map(inferCourse); // slots allotted before the scheme catalogue get their scheme course by name/code
 
 // @route GET /api/timetable/meta
 // Teachers (non-admin) only get their own timetable and the classes they are involved in.
@@ -339,11 +341,20 @@ export const resetFacultyOrder = async (req, res, next) => {
 const loadSettings = async (sc) => {
   const saved = await TimetableSettings.findOne(sc).lean();
   if (saved) {
+    // A term that has its own settings but no signature yet uses the latest signature uploaded for any term
+    let signatures = saved.signatures || {};
+    if (!signatures.ttIncharge || !signatures.hod) {
+      const docs = await TimetableSettings.find({ $or: [{ 'signatures.ttIncharge': { $gt: '' } }, { 'signatures.hod': { $gt: '' } }] }).sort({ updatedAt: -1 }).lean();
+      signatures = {
+        ttIncharge: signatures.ttIncharge || docs.find((d) => d.signatures?.ttIncharge)?.signatures.ttIncharge || '',
+        hod: signatures.hod || docs.find((d) => d.signatures?.hod)?.signatures.hod || '',
+      };
+    }
     return {
       wef: saved.wef || '',
       coordinators: saved.coordinators?.length ? saved.coordinators : DEFAULT_COORDINATORS,
       classes: saved.classes || [],
-      signatures: saved.signatures || {},
+      signatures,
     };
   }
   // First time for this year/semester: start from the in-charges and signatures last saved

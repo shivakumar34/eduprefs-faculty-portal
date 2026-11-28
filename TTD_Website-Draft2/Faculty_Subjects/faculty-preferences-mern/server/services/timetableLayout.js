@@ -8,8 +8,8 @@
 import { subjectAbbr, courseAbbrOf, classLabel } from './subjectAbbr.js';
 import { findCourse, groupTitleOf } from './timetableScheme.js';
 
-export const COL_WIDTHS_PORTRAIT = [14, 17, 17, 17, 8, 17, 17, 17];
-export const COL_WIDTHS_LANDSCAPE = [15, 23, 23, 23, 8, 23, 23, 23];
+export const COL_WIDTHS_PORTRAIT = [16, 17, 17, 17, 8, 17, 17, 17];
+export const COL_WIDTHS_LANDSCAPE = [17, 23, 23, 23, 8, 23, 23, 23];
 export const colWidthsFor = (orientation) => (orientation === 'landscape' ? COL_WIDTHS_LANDSCAPE : COL_WIDTHS_PORTRAIT);
 export const PERIOD_COL = { 1: 2, 2: 3, 3: 4, 4: 6, 5: 7, 6: 8 }; // 1-based sheet columns
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI'];
@@ -138,7 +138,7 @@ function subjectTable(mine, semKey) {
           i === 0 ? { text: c.code, span: 1, rowspan: n, align: 'center' } : { skip: true, span: 1 },
           i === 0 ? { text: c.text, span: 2, rowspan: n } : { skip: true, span: 2 },
           { text: p ? clean(p.f.fullName) + tag(p) : '', span: 2, bold: c.type === 'lab' },
-          mailCell(p?.f.email || ''),
+          mailCell(/\.invalid$/.test(p?.f.email || '') ? '' : p?.f.email || ''),
           { text: p?.f.phone || '', span: 1, align: 'center' },
         ]);
       }

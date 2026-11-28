@@ -16,3 +16,10 @@ test('combined EduPrefs subject matches both its theory and lab course', () => {
   assert.deepEqual(ids.sort(), ['22CSC11N', '22CSC13N']);
   assert.equal(findCourse('IV', '22ITE01').group, 'PE-I');
 });
+
+import { inferCourse } from '../services/timetableScheme.js';
+test('older slots are matched to their scheme course', () => {
+  assert.equal(inferCourse({ kind: 'theory', semKey: 'IV', title: 'PQT' }).courseCode, '22MTC15');
+  assert.equal(inferCourse({ kind: 'lab', semKey: 'IV', title: 'X', subject: { name: 'Database Management Systems & Lab', code: '22CSC11N' } }).courseCode, '22CSC13N');
+  assert.equal(inferCourse({ kind: 'elective', semKey: 'IV', title: 'FC', subject: { name: 'Fundamentals of Cryptography', code: '22ITE03' } }).courseCode, '22ITE03');
+});

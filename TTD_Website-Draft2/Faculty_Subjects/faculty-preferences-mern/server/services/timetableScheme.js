@@ -154,3 +154,23 @@ export function courseList(semKey, subjects = []) {
   });
   return { regulation: s.regulation, groups: s.groups || {}, courses };
 }
+
+// Slots allotted before the scheme catalogue carry no course. Match them to one by short name, subject
+// code or subject name so the timetable still prints the scheme code and exact name.
+export function inferCourse(slot) {
+  if (slot.courseCode || !['theory', 'lab', 'elective', 'project'].includes(slot.kind)) return slot;
+  const s = SCHEMES[slot.semKey];
+  if (!s) return slot;
+  const types = { theory: ['core'], elective: ['pe', 'oe'], lab: ['lab', 'project'], project: ['project', 'lab'] }[slot.kind];
+  const pool = s.courses.filter((c) => types.includes(c.type));
+  const title = String(slot.title || '').trim().toUpperCase();
+  const typed = String(slot.subject?.shortName || '').trim().toUpperCase();
+  const code = String(slot.subject?.code || '').trim().toUpperCase();
+  const base = baseName(slot.subject?.name);
+  const hit =
+    pool.find((c) => c.abbr.toUpperCase() === title) ||
+    pool.find((c) => typed && (c.abbr.toUpperCase() === typed || c.abbr.toUpperCase() === `${typed} LAB`) && (slot.kind !== 'lab' || /LAB/.test(c.abbr))) ||
+    pool.find((c) => code && c.code.toUpperCase() === code) ||
+    pool.find((c) => base && baseName(c.name) === base);
+  return hit ? { ...slot, courseCode: hit.code, courseName: hit.name, courseAbbr: hit.abbr, group: slot.group || hit.group } : slot;
+}
