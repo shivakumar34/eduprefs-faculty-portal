@@ -105,3 +105,12 @@ test('an elective next to an earlier plain-theory entry is a warning, not an err
   const t = checkPlacement([old], [{ ...pe, kind: 'theory' }]);
   assert.match(t.errors[0].message, /set Type to Elective/);
 });
+
+test('editing a lab from 2 to 3 periods ignores its own block but still stops at a real clash', () => {
+  const mk = (period, blockId, extra = {}) => ({ day: 0, period, semKey: 'III', section: 'IT-1', kind: 'lab', title: 'DBMS LAB', faculty: ['a'], batch: 'B1', blockId, ...extra });
+  const old = [mk(1, 'blk'), mk(2, 'blk')];
+  assert.equal(checkPlacement(old, [mk(1, 'blk'), mk(2, 'blk'), mk(3, 'blk')], { ignoreBlockId: 'blk' }).errors.length, 0);
+  const other = { ...mk(3, 'x'), faculty: ['b'], batch: undefined, kind: 'theory', title: 'DAA' };
+  const r = checkPlacement([...old, other], [mk(1, 'blk'), mk(2, 'blk'), mk(3, 'blk')], { ignoreBlockId: 'blk' });
+  assert.deepEqual(r.errors.map((e) => e.code), ['class-busy']);
+});
