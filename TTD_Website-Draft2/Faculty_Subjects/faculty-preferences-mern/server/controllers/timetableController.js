@@ -1,3 +1,4 @@
+import { sameName } from '../services/timetableAccess.js';
 import { myClassKeys, visibleSlots, restrictClasses } from '../services/timetableAccess.js';
 import crypto from 'crypto';
 import TimetableSlot from '../models/TimetableSlot.js';
@@ -241,6 +242,37 @@ export const subjectFaculty = async (req, res, next) => {
     const map = {};
     for (const r of rows) (map[String(r.subject)] ||= []).push(String(r.teacher));
     res.json({ success: true, data: map });
+  } catch (e) {
+    next(e);
+  }
+};
+
+// @desc   Add a faculty member from another department (e.g. Mathematics for PQT) so they can be allotted
+//         and get an individual timetable. They have no usable login (random password) and are not
+//         listed as department teaching staff on the allocation sheets.
+// @route  POST /api/timetable/external-faculty  (admin) body: { fullName, department, email?, phone? }
+export const addExternalFaculty = async (req, res, next) => {
+  try {
+    const fullName = String(req.body.fullName || '').trim();
+    const department = String(req.body.department || '').trim();
+    if (!fullName || !department) return res.status(400).json({ success: false, message: 'Name and department are required' });
+    const existing = (await User.find({ role: 'teacher' }).select('fullName department phone email').lean()).find(
+      (u) => sameName(u.fullName, fullName) && String(u.department || '').trim().toLowerCase() === department.toLowerCase()
+    );
+    if (existing) return res.json({ success: true, data: existing, existed: true });
+    const slug = `${fullName}.${department}`.toLowerCase().replace(/[^a-z0-9]+/g, '.').replace(/^\.|\.$/g, '');
+    const email = String(req.body.email || '').trim().toLowerCase() || `${slug}@external.invalid`;
+    if (await User.exists({ email })) return res.status(409).json({ success: false, message: 'That email is already used by someone else' });
+    const user = await User.create({
+      fullName,
+      department,
+      email,
+      phone: String(req.body.phone || '').trim() || undefined,
+      designation: 'Visiting Faculty',
+      role: 'teacher',
+      password: crypto.randomBytes(16).toString('hex'),
+    });
+    res.status(201).json({ success: true, data: { _id: user._id, fullName, department, phone: user.phone, email } });
   } catch (e) {
     next(e);
   }

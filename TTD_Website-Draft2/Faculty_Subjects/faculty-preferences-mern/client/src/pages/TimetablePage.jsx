@@ -351,13 +351,15 @@ export default function TimetablePage() {
           onClose={() => setDialog(null)}
           onSaved={() => { setDialog(null); load(); }}
           onRemove={removeBlock}
+          onFacultyAdded={refreshFaculty}
         />
       )}
     </DashboardLayout>
   );
 }
 
-function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, onClose, onSaved, onRemove }) {
+function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, onClose, onSaved, onRemove, onFacultyAdded }) {
+  const [ext, setExt] = useState(null); // { fullName, department, phone } while the add-faculty form is open
   const [kind, setKind] = useState('theory');
   const [title, setTitle] = useState('');
   const [subject, setSubject] = useState('');
@@ -435,6 +437,18 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
       if (d && (d.blocked || d.needsConfirm)) setProblems(d);
     } finally {
       setBusy(false);
+    }
+  };
+
+  const addExternal = async () => {
+    try {
+      const r = await api.post('/timetable/external-faculty', ext);
+      await onFacultyAdded();
+      setFacultyIds((cur) => (cur.includes(r.data.data._id) ? cur : [...cur, r.data.data._id]));
+      toast.success(r.data.existed ? 'Already in the list - ticked' : 'Faculty added and ticked');
+      setExt(null);
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not add faculty');
     }
   };
 
@@ -562,6 +576,21 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
                 </label>
               ))}
             </div>
+            {ext ? (
+              <div className="mt-2 rounded border p-2 grid grid-cols-3 gap-2 items-end">
+                <div><Label>Name</Label><Input value={ext.fullName} onChange={(e) => setExt({ ...ext, fullName: e.target.value })} placeholder="Dr. A. Kumar" /></div>
+                <div><Label>Department</Label><Input value={ext.department} onChange={(e) => setExt({ ...ext, department: e.target.value })} placeholder="Mathematics" /></div>
+                <div><Label>Phone (optional)</Label><Input value={ext.phone} onChange={(e) => setExt({ ...ext, phone: e.target.value })} /></div>
+                <div className="col-span-3 flex gap-2">
+                  <Button size="sm" onClick={addExternal} disabled={!ext.fullName.trim() || !ext.department.trim()}>Add and tick</Button>
+                  <Button size="sm" variant="ghost" onClick={() => setExt(null)}>Cancel</Button>
+                </div>
+              </div>
+            ) : (
+              <Button size="sm" variant="outline" className="mt-2" onClick={() => setExt({ fullName: '', department: '', phone: '' })}>
+                + Faculty not in the list (other department)
+              </Button>
+            )}
             {subject && (
               <p className="text-xs text-muted-foreground mt-1">
                 {suggested.length
