@@ -380,10 +380,27 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
   }, [scopeParams]);
   const suggested = allotted[subject] || [];
 
+  // One EduPrefs subject can be theory + lab: the type chosen above decides which part is being allotted.
+  const labelFor = (s, k) => (k === 'lab' && !/\blab\b/i.test(s.name) ? `${s.name} LAB` : s.name);
+  const hasTheory = (s) => !(s.theoryHours > 0) ? !(s.labHours > 0) : true;
+  const hasLab = (s) => !(s.labHours > 0) ? !(s.theoryHours > 0) : true;
+  const chosen = subjects.find((x) => x._id === subject);
+  const subjectChoices = subjects.filter((s) => (kind === 'lab' ? hasLab(s) : kind === 'theory' ? hasTheory(s) : true));
+
+  const changeKind = (k) => {
+    setKind(k);
+    if (['theory', 'lab'].includes(k) && ['theory', 'lab'].includes(kind) && chosen) {
+      setTitle(labelFor(chosen, k)); // same subject, other part
+    } else {
+      setTitle('');
+      setSubject('');
+    }
+  };
+
   const pickSubject = (id) => {
     setSubject(id);
     const s = subjects.find((x) => x._id === id);
-    if (s) setTitle(s.code ? `${s.name}` : s.name);
+    if (s) setTitle(labelFor(s, kind));
     // One faculty allotted: tick them. Several (sections): leave the choice to the coordinator.
     const next = (allotted[id] || []).length === 1 ? allotted[id] : [];
     setFacultyIds((cur) => [...cur.filter((x) => !auto.includes(x)), ...next.filter((x) => !cur.includes(x))]);
@@ -449,7 +466,7 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
         <div className="grid grid-cols-2 gap-3">
           <div className="col-span-2">
             <Label>Type</Label>
-            <select className={selectCls} value={kind} onChange={(e) => { setKind(e.target.value); setTitle(''); setSubject(''); }}>
+            <select className={selectCls} value={kind} onChange={(e) => changeKind(e.target.value)}>
               {Object.entries(KIND_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
           </div>
@@ -476,8 +493,14 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
               <Label>Subject</Label>
               <select className={selectCls} value={subject} onChange={(e) => pickSubject(e.target.value)}>
                 <option value="">-- choose --</option>
-                {subjects.map((s) => <option key={s._id} value={s._id}>{s.code} - {s.name}</option>)}
+                {subjectChoices.map((s) => <option key={s._id} value={s._id}>{s.code} - {s.name}</option>)}
               </select>
+              {chosen && (chosen.theoryHours > 0 || chosen.labHours > 0) && (
+                <p className="text-xs text-muted-foreground mt-1">
+                  Per week: theory {chosen.theoryHours || 0}h, lab {chosen.labHours || 0}h.
+                  {chosen.theoryHours > 0 && chosen.labHours > 0 && ' This subject has both parts: change Type above to switch between Theory and Lab; it keeps the subject and faculty.'}
+                </p>
+              )}
             </div>
           )}
 

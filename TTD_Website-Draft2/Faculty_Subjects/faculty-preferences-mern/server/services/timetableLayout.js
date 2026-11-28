@@ -13,6 +13,11 @@ const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI'];
 
 const clean = (n = '') => String(n).replace(/\s+/g, ' ').trim();
 const idOf = (v) => String(v && v._id ? v._id : v);
+// A subject taught as theory and lab shares one record; the lab row is named "<subject> Lab".
+const courseName = (s) => {
+  const name = s.subject?.name || s.title;
+  return s.kind === 'lab' && !/\blab\b/i.test(name) ? `${name} Lab` : name;
+};
 const batchSuffix = (s) => (s.batch ? ` (${s.batch})` : '');
 const facultyNames = (s) => (s.faculty || []).map((f) => clean(f.fullName)).join(', ');
 
@@ -81,7 +86,7 @@ function classSheet(meta, slots, settings, semKey, section) {
     const fac = s.faculty || [];
     subjectRows.push([
       { text: s.subject?.code || '', span: 1 },
-      { text: `${s.subject?.name || s.title}${batchSuffix(s)}`, span: 2 },
+      { text: `${courseName(s)}${batchSuffix(s)}`, span: 2 },
       { text: fac.map((f) => clean(f.fullName)).join('\n'), span: 2 },
       { text: fac.map((f) => f.email || '').join('\n'), span: 2 },
       { text: fac.map((f) => f.phone || '').join('\n'), span: 1 },

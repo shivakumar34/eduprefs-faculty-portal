@@ -75,3 +75,13 @@ test('PDF is produced for every type', async () => {
     assert.equal(buf.subarray(0, 4).toString(), '%PDF');
   }
 });
+
+test('a lab of a combined subject is named "<subject> Lab" in the class subject table', async () => {
+  const { buildSheets } = await import('../services/timetableLayout.js');
+  const meta = { academicYear: '2026-2027', semType: 'Odd', days: ['MON'], periods: [1, 2, 3, 4, 5, 6].map((n) => ({ n, label: 'p' + n })), classes: [] };
+  const subject = { code: 'X1', name: 'Java Programming' };
+  const mk = (kind, title, period) => ({ _id: kind, blockId: kind, day: 0, period, kind, title, subject, semKey: 'III', section: 'IT-1', faculty: [{ _id: 'f', fullName: 'Dr. A' }] });
+  const sheets = buildSheets({ type: 'class', meta, slots: [mk('theory', 'Java Programming', 1), mk('lab', 'Java Programming LAB', 2)], faculty: [], settings: {}, semKey: 'III', section: 'IT-1' });
+  const names = sheets[0].tables[0].rows.map((r) => r[1].text);
+  assert.deepEqual(names, ['Java Programming', 'Java Programming Lab']);
+});
