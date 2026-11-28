@@ -382,6 +382,8 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
   const [kind, setKind] = useState('theory');
   const [title, setTitle] = useState('');
   const [subject, setSubject] = useState('');
+  const [courseCode, setCourseCode] = useState('');
+  const [scheme, setScheme] = useState({ courses: [] }); // scheme courses of the chosen class (exact code and name)
   const [facultyIds, setFacultyIds] = useState(defaults.facultyId ? [defaults.facultyId] : []);
   const [semKey, setSemKey] = useState(defaults.semKey);
   const [section, setSection] = useState(defaults.section);
@@ -402,6 +404,23 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
     api.get('/timetable/subject-faculty', { params: scopeParams }).then((r) => setAllotted(r.data.data || {})).catch(() => {});
   }, [scopeParams]);
   const suggested = allotted[subject] || [];
+  useEffect(() => {
+    if (!['theory', 'lab', 'project', 'elective'].includes(kind) || !semKey) return;
+    api.get('/timetable/scheme', { params: { semKey } }).then((r) => setScheme(r.data.data || { courses: [] })).catch(() => setScheme({ courses: [] }));
+  }, [semKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const courseTypes = { theory: ['core'], elective: ['pe', 'oe'], lab: ['lab', 'project'], project: ['project', 'lab'] }[kind] || [];
+  const courseChoices = scheme.courses.filter((c) => courseTypes.includes(c.type));
+  const useScheme = scheme.courses.length > 0 && courseTypes.length > 0;
+  const pickCourse = (code) => {
+    setCourseCode(code);
+    const c = scheme.courses.find((x) => x.code === code);
+    if (!c) { setTitle(''); setSubject(''); return; }
+    setTitle(c.shortName || c.abbr);
+    setSubject(c.subjectId || '');
+    const next = c.subjectId && (allotted[c.subjectId] || []).length === 1 ? allotted[c.subjectId] : [];
+    setFacultyIds((cur) => [...cur.filter((x) => !auto.includes(x)), ...next.filter((x) => !cur.includes(x))]);
+    setAuto(next);
+  };
 
   // One EduPrefs subject can be theory + lab: the type chosen above decides which part is being allotted.
   const labelFor = (s, k) => { const a = s.shortName || s.abbr || s.name; return k === 'lab' && !/\blab\b/i.test(a) ? `${a} LAB` : a; };
@@ -425,6 +444,7 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
     } else {
       setTitle('');
       setSubject('');
+      setCourseCode('');
     }
   };
 
@@ -451,6 +471,7 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
         kind,
         title,
         subject: subject || undefined,
+        courseCode: courseCode || undefined,
         faculty: facultyIds,
         semKey: needsClass ? semKey : undefined,
         section: needsClass ? section : undefined,
@@ -475,6 +496,7 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
     setKind(s.kind);
     setTitle(s.title);
     setSubject(s.subject?._id || '');
+    setCourseCode(s.courseCode || '');
     setFacultyIds((s.faculty || []).map((f) => f._id || f));
     setSemKey(s.semKey || defaults.semKey);
     setSection(s.section || defaults.section);
@@ -567,7 +589,20 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
             </>
           )}
 
-          {(kind === 'theory' || kind === 'lab' || kind === 'project' || kind === 'elective') && (
+          {useScheme && (
+            <div className="col-span-2">
+              <Label>Course (as in the scheme{scheme.regulation ? `, ${scheme.regulation}` : ''})</Label>
+              <select className={selectCls} value={courseCode} onChange={(e) => pickCourse(e.target.value)}>
+                <option value="">-- choose --</option>
+                {courseChoices.map((c) => (
+                  <option key={c.code} value={c.code}>{c.code} - {c.name}{c.group ? ` (${c.group})` : ''}</option>
+                ))}
+              </select>
+              <p className="text-xs text-muted-foreground mt-1">Code and name are printed in the timetable exactly as in the scheme. Faculty already allotted in EduPrefs are suggested.</p>
+            </div>
+          )}
+
+          {!useScheme && (kind === 'theory' || kind === 'lab' || kind === 'project' || kind === 'elective') && (
             <div className="col-span-2">
               <Label>Subject</Label>
               <select className={selectCls} value={subject} onChange={(e) => pickSubject(e.target.value)}>
