@@ -1,7 +1,7 @@
 // Short names for the timetable grid: DBMS, DAA, JP ... and "<short> LAB" for the lab part.
 import { KNOWN_ABBR } from './subjectAbbrData.js';
 
-const STOP = new Set(['and', 'of', 'to', 'for', 'the', 'in', 'with', 'using', 'a', 'an', 'on', '&']);
+const STOP = new Set(['and', 'of', 'to', 'for', 'the', 'in', 'with', 'using', 'a', 'an', 'on', '&', 'lab', 'laboratory']);
 const WORDS = { database: 'DB' };
 
 // "Database Management Systems" -> DBMS, "Design and Analysis of Algorithms" -> DAA
