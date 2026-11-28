@@ -5,10 +5,11 @@
 // Sheet columns (8): Day | P1 | P2 | P3 | lunch | P4 | P5 | P6
 // Column widths are chosen so the whole sheet has the proportions of an A4 page, which lets
 // Excel's "fit to page" fill the paper instead of leaving it half empty.
-import { subjectAbbr, gridLabel } from './subjectAbbr.js';
+import { subjectAbbr, courseAbbrOf, classLabel } from './subjectAbbr.js';
+import { findCourse, groupTitleOf } from './timetableScheme.js';
 
-export const COL_WIDTHS_PORTRAIT = [11, 15, 15, 15, 3.5, 15, 15, 15];
-export const COL_WIDTHS_LANDSCAPE = [13, 21, 21, 21, 4, 21, 21, 21];
+export const COL_WIDTHS_PORTRAIT = [14, 17, 17, 17, 8, 17, 17, 17];
+export const COL_WIDTHS_LANDSCAPE = [15, 23, 23, 23, 8, 23, 23, 23];
 export const colWidthsFor = (orientation) => (orientation === 'landscape' ? COL_WIDTHS_LANDSCAPE : COL_WIDTHS_PORTRAIT);
 export const PERIOD_COL = { 1: 2, 2: 3, 3: 4, 4: 6, 5: 7, 6: 8 }; // 1-based sheet columns
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI'];
@@ -36,7 +37,7 @@ function gridRows(meta, slots, textFor) {
       return {
         p: p.n,
         key: [...byBlock.keys()].sort().join('|'),
-        text: blocks.map(textFor).join('\n'),
+        text: [...new Set(blocks.map(textFor))].join('\n'),
       };
     });
     let i = 0;
@@ -67,41 +68,90 @@ const common = (meta) => ({
 function personRow(role, p) {
   return [
     { text: role, span: 3 },
-    { text: p.name || '', span: 2 },
-    { text: p.email || '', span: 2 },
-    { text: p.phone || '', span: 1 },
+    { text: p.name || '', span: 2, bold: /^(class incharge|mentors)/i.test(role) },
+    { text: p.email || '', span: 2, link: true },
+    { text: p.phone || '', span: 1, align: 'center' },
   ];
+}
+
+
+const mailCell = (text, span = 2) => ({ text, span, link: true });
+
+// Subject / faculty table in the layout of the department's timetables: Core Subjects, the elective groups
+// (Professional Elective - I ...), Open Electives, then Practicals. One course = one block of rows with the
+// code and name merged down; several faculty (batches) go on the following rows.
+function subjectTable(mine, semKey) {
+  const courses = new Map();
+  for (const s of mine) {
+    if (['activity', 'external', 'blocked'].includes(s.kind)) continue;
+    const scheme = s.courseCode ? findCourse(semKey, s.courseCode) : null;
+    const key = s.courseCode || `legacy|${s.subject?._id || s.title}|${s.kind === 'lab' ? 'L' : 'T'}`;
+    if (!courses.has(key)) {
+      const abbr = courseAbbrOf(s);
+      const name = s.courseName || courseName(s);
+      courses.set(key, {
+        code: s.courseCode || s.subject?.code || '',
+        text: s.courseCode ? `${name} (${abbr})` : `${name}${s.subject ? ` (${subjectAbbr(s.subject, s.kind)})` : ''}`,
+        type: scheme?.type || (s.kind === 'elective' ? 'pe' : s.kind === 'lab' || s.kind === 'project' ? 'lab' : 'core'),
+        group: s.group || '',
+        order: scheme ? scheme.order : 1e6,
+        faculty: new Map(),
+        batches: new Set(),
+      });
+    }
+    const c = courses.get(key);
+    if (s.batch) c.batches.add(s.batch);
+    for (const f of s.faculty || []) {
+      const id = idOf(f);
+      if (!c.faculty.has(id)) c.faculty.set(id, { f, batches: new Set() });
+      if (s.batch) c.faculty.get(id).batches.add(s.batch);
+    }
+  }
+
+  const list = [...courses.values()].sort((a, b) => a.order - b.order);
+  const sections = [];
+  const section = (title) => {
+    let x = sections.find((y) => y.title === title);
+    if (!x) sections.push((x = { title, rows: [] }));
+    return x;
+  };
+  const labs = [];
+  for (const c of list) {
+    if (c.type === 'lab' || c.type === 'project') labs.push(c);
+    else if (c.type === 'core') section('Core Subjects').rows.push(c);
+    else section(groupTitleOf(semKey, c.group) || 'Electives').rows.push(c);
+  }
+  // core first, then elective groups in scheme order, then practicals
+  const coreFirst = [...sections.filter((x) => x.title === 'Core Subjects'), ...sections.filter((x) => x.title !== 'Core Subjects')];
+  if (labs.length) coreFirst.push({ title: 'Practicals', rows: labs });
+
+  const out = [];
+  for (const sec of coreFirst) {
+    out.push([{ text: sec.title, span: 8, heading: true }]);
+    for (const c of sec.rows) {
+      const people = [...c.faculty.values()];
+      const tag = (p) => (c.batches.size > 1 && p.batches.size ? ` (${[...p.batches].sort().join(', ')})` : '');
+      const n = Math.max(1, people.length);
+      for (let i = 0; i < n; i++) {
+        const p = people[i];
+        out.push([
+          i === 0 ? { text: c.code, span: 1, rowspan: n, align: 'center' } : { skip: true, span: 1 },
+          i === 0 ? { text: c.text, span: 2, rowspan: n } : { skip: true, span: 2 },
+          { text: p ? clean(p.f.fullName) + tag(p) : '', span: 2, bold: c.type === 'lab' },
+          mailCell(p?.f.email || ''),
+          { text: p?.f.phone || '', span: 1, align: 'center' },
+        ]);
+      }
+    }
+  }
+  return out;
 }
 
 function classSheet(meta, slots, settings, semKey, section) {
   const mine = slots.filter((s) => s.semKey === semKey && (s.section === section || s.section === 'ALL'));
   const cls = (settings.classes || []).find((c) => c.semKey === semKey && c.section === section) || {};
 
-  // Subject / faculty table (theory, labs, projects; activities are not courses)
-  const seen = new Set();
-  const core = [];
-  const practicals = [];
-  for (const s of mine) {
-    if (['activity', 'external', 'blocked'].includes(s.kind)) continue;
-    const key = `${s.kind === 'lab' ? 'L' : 'T'}|${s.subject?._id || s.title}|${(s.faculty || []).map(idOf).join(',')}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const fac = s.faculty || [];
-    const abbr = s.subject ? subjectAbbr(s.subject, s.kind) : '';
-    const row = [
-      { text: s.subject?.code || '', span: 1 },
-      { text: `${courseName(s)}${abbr ? ` (${abbr})` : ''}`, span: 2 },
-      { text: fac.map((f) => clean(f.fullName)).join('\n'), span: 2 },
-      { text: fac.map((f) => f.email || '').join('\n'), span: 2 },
-      { text: fac.map((f) => f.phone || '').join('\n'), span: 1 },
-    ];
-    (s.kind === 'lab' ? practicals : core).push(row);
-  }
-  const heading = (text) => [{ text, span: 8, heading: true }];
-  const subjectRows = [
-    ...(core.length ? [heading('Core Subjects'), ...core] : []),
-    ...(practicals.length ? [heading('Practicals'), ...practicals] : []),
-  ];
+  const subjectRows = subjectTable(mine, semKey);
 
   const inch = [
     personRow('Class Incharge', cls.classIncharge || {}),
@@ -119,15 +169,15 @@ function classSheet(meta, slots, settings, semKey, section) {
       'Department of Information Technology',
       `Class Time Table for the AY ${meta.academicYear} ${meta.semType.toUpperCase()} Semester`,
     ],
-    infoLine: [`Class: ${semKey} Semester ${section}`, `W.E.F.: ${settings.wef || ''}`, `Room No: ${cls.room || ''}`],
+    infoLine: [`Class: ${semKey.startsWith('M.Tech') ? 'M.Tech - ' + semKey.slice(7) : 'BE - ' + semKey} Semester ${section}`, `W.E.F.: ${settings.wef || ''}`, `Room No: ${cls.room || ''}`],
     ...common(meta),
-    rows: gridRows(meta, mine, (s) => `${gridLabel(s)}${batchSuffix(s)}`),
+    rows: gridRows(meta, mine, (s) => `${classLabel(s)}${batchSuffix(s)}`),
     tables: [
       { head: [['Sub-Code', 1], ['Course Name', 2], ['Name of the Faculty', 2], ['Mail ID', 2], ['Mobile Number', 1]], rows: subjectRows },
-      { head: [['Incharges and Co-Ordinators', 3], ['Name of the Faculty', 2], ['Mail ID', 2], ['Mobile Number', 1]], rows: [...inch, ...mentors] },
+      { band: 'Incharges and Co Ordinators', head: [['', 3], ['Name of the Faculty', 2], ['Mail ID', 2], ['Mobile Number', 1]], rows: [...inch, ...mentors] },
     ],
-    footerLeft: 'Time Table Incharges',
-    footer: 'HEAD OF DEPT, IT',
+    footerLeft: 'Time table Incharges',
+    footer: 'HEAD OF DEPT\nIT',
   };
 }
 
@@ -144,7 +194,7 @@ function facultySheet(meta, slots, f) {
     ],
     infoLine: [`Name: ${clean(f.fullName)}`, f.phone ? `Ph: ${f.phone}` : '', ''],
     ...common(meta),
-    rows: gridRows(meta, mine, (s) => `${gridLabel(s)}${s.semKey ? ' ' + s.semKey + ' SEM ' + (s.section || '') : ''}${batchSuffix(s)}`),
+    rows: gridRows(meta, mine, (s) => `${courseAbbrOf(s)}${s.semKey ? ' ' + s.semKey + ' SEM ' + (s.section || '') : ''}${batchSuffix(s)}`),
     tables: [
       {
         head: [['WORK LOAD', 1], ['Theory:', 1], ['Practical:', 1], ['Projects:', 1], ['Mentor / Others:', 2], ['Total:', 2]],
@@ -159,8 +209,8 @@ function facultySheet(meta, slots, f) {
         center: true,
       },
     ],
-    footerLeft: 'Time Table Incharges',
-    footer: 'Head of the Department',
+    footerLeft: 'Time table Incharges',
+    footer: 'HEAD OF DEPT\nIT',
   };
 }
 
@@ -176,10 +226,10 @@ function roomSheet(meta, slots, room) {
     ],
     infoLine: [room, '', ''],
     ...common(meta),
-    rows: gridRows(meta, mine, (s) => `${gridLabel(s)} ${s.semKey || ''} ${s.section || ''}${batchSuffix(s)}\n${facultyNames(s)}`),
+    rows: gridRows(meta, mine, (s) => `${courseAbbrOf(s)} ${s.semKey || ''} ${s.section || ''}${batchSuffix(s)}\n${facultyNames(s)}`),
     tables: [],
-    footerLeft: 'Time Table Incharges',
-    footer: 'Head of the Department',
+    footerLeft: 'Time table Incharges',
+    footer: 'HEAD OF DEPT\nIT',
   };
 }
 

@@ -1,0 +1,18 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { SCHEMES, courseList, findCourse } from '../services/timetableScheme.js';
+
+test('every scheme course has a code, name, abbreviation and unique code per class', () => {
+  for (const [k, s] of Object.entries(SCHEMES)) {
+    const codes = s.courses.map((c) => c.code);
+    assert.equal(new Set(codes).size, codes.length, k);
+    s.courses.forEach((c) => assert.ok(c.code && c.name && c.abbr, `${k} ${c.code}`));
+  }
+});
+
+test('combined EduPrefs subject matches both its theory and lab course', () => {
+  const l = courseList('IV', [{ _id: 's1', name: 'Database Management Systems+LAB', code: '' }]);
+  const ids = l.courses.filter((c) => c.subjectId === 's1').map((c) => c.code);
+  assert.deepEqual(ids.sort(), ['22CSC11N', '22CSC13N']);
+  assert.equal(findCourse('IV', '22ITE01').group, 'PE-I');
+});

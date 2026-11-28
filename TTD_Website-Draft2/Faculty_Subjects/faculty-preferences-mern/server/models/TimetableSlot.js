@@ -15,6 +15,11 @@ const timetableSlotSchema = new mongoose.Schema(
     // Label shown in the grid, e.g. "DAA", "JP LAB", "LIBRARY", "Other dept (First Year)"
     title: { type: String, trim: true, required: true },
     subject: { type: mongoose.Schema.Types.ObjectId, ref: 'Subject' },
+    // Course from the scheme (see timetableScheme.js): exact code and name as printed in the scheme
+    courseCode: { type: String, trim: true },
+    courseName: { type: String, trim: true },
+    courseAbbr: { type: String, trim: true },
+    group: { type: String, trim: true }, // elective group, e.g. 'PE-I', 'OE-2'
     faculty: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
     semKey: { type: String, trim: true }, // 'III', 'V', 'VII', 'M.Tech I' ...
     section: { type: String, trim: true }, // 'IT-1' | 'ALL' | undefined for faculty-only blocks

@@ -1,4 +1,5 @@
 import { subjectAbbr } from '../services/subjectAbbr.js';
+import { findCourse, courseList } from '../services/timetableScheme.js';
 import { sameName } from '../services/timetableAccess.js';
 import { myClassKeys, visibleSlots, restrictClasses } from '../services/timetableAccess.js';
 import crypto from 'crypto';
@@ -53,6 +54,7 @@ const CLASSES = {
     { semKey: 'M.Tech III', sections: ['AI&ROB'] },
   ],
   Even: [
+    { semKey: 'II', sections: ['IT-1', 'IT-2', 'IT-3'] },
     { semKey: 'IV', sections: ['IT-1', 'IT-2', 'IT-3'] },
     { semKey: 'VI', sections: ['IT-1', 'IT-2', 'IT-3'] },
     { semKey: 'VIII', sections: ['IT-1', 'IT-2', 'IT-3'] },
@@ -123,6 +125,7 @@ export const placeBlock = async (req, res, next) => {
   try {
     const sc = scope(req.body);
     const { day, startPeriod, kind, title, subject, semKey, section, batch, room, force, replaceBlockId } = req.body;
+    const course = req.body.courseCode && semKey ? findCourse(semKey, String(req.body.courseCode)) : null;
     const count = Math.max(1, Math.min(PERIODS_PER_DAY, Number(req.body.count) || 1));
     const faculty = (req.body.faculty || []).map(String);
 
@@ -145,6 +148,10 @@ export const placeBlock = async (req, res, next) => {
       kind,
       title: String(title).trim(),
       subject: subject || undefined,
+      courseCode: course?.code,
+      courseName: course?.name,
+      courseAbbr: course?.abbr,
+      group: course?.group,
       faculty,
       semKey: needsClass ? semKey : undefined,
       section: needsClass ? section : undefined,
@@ -258,6 +265,18 @@ export const timetableSubjects = async (req, res, next) => {
   try {
     const rows = await Subject.find().sort({ semesterNumber: 1, name: 1 }).lean();
     res.json({ success: true, data: rows.map((s) => ({ ...s, abbr: subjectAbbr(s, 'theory') })) });
+  } catch (e) {
+    next(e);
+  }
+};
+
+// @desc   Scheme courses of a class (exact code and name), each linked to the matching EduPrefs subject
+// @route  GET /api/timetable/scheme?semKey=IV  (admin)
+export const schemeCourses = async (req, res, next) => {
+  try {
+    const subjects = await Subject.find().select('name code shortName').lean();
+    const data = courseList(String(req.query.semKey || ''), subjects);
+    res.json({ success: true, data: data || { regulation: '', groups: {}, courses: [] } });
   } catch (e) {
     next(e);
   }
