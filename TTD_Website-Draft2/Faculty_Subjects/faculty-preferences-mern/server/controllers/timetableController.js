@@ -159,7 +159,7 @@ export const placeBlock = async (req, res, next) => {
       courseCode: course?.code,
       courseName: course?.name,
       courseAbbr: course?.abbr,
-      group: course?.group,
+      group: String(req.body.group || '').trim() || course?.group,
       faculty,
       semKey: needsClass ? semKey : undefined,
       section: needsClass ? section : undefined,
@@ -295,10 +295,22 @@ export const addExternalFaculty = async (req, res, next) => {
     const fullName = String(req.body.fullName || '').trim();
     const department = String(req.body.department || '').trim();
     if (!fullName || !department) return res.status(400).json({ success: false, message: 'Name and department are required' });
-    const existing = (await User.find({ role: 'teacher' }).select('fullName department phone email').lean()).find(
+    const existing = (await User.find({ role: 'teacher' }).select('fullName department phone email designation').lean()).find(
       (u) => sameName(u.fullName, fullName) && String(u.department || '').trim().toLowerCase() === department.toLowerCase()
     );
-    if (existing) return res.json({ success: true, data: existing, existed: true });
+    if (existing) {
+      // Adding the same person again with an email / phone fills those in (for visiting faculty only)
+      const mail = String(req.body.email || '').trim().toLowerCase();
+      const phone = String(req.body.phone || '').trim();
+      if ((mail || phone) && existing.designation === 'Visiting Faculty') {
+        if (mail && mail !== existing.email && (await User.exists({ email: mail, _id: { $ne: existing._id } }))) {
+          return res.status(409).json({ success: false, message: 'That email is already used by someone else' });
+        }
+        const upd = await User.findByIdAndUpdate(existing._id, { ...(mail ? { email: mail } : {}), ...(phone ? { phone } : {}) }, { new: true }).select('fullName department phone email').lean();
+        return res.json({ success: true, data: upd, existed: true, updated: true });
+      }
+      return res.json({ success: true, data: existing, existed: true });
+    }
     const slug = `${fullName}.${department}`.toLowerCase().replace(/[^a-z0-9]+/g, '.').replace(/^\.|\.$/g, '');
     const email = String(req.body.email || '').trim().toLowerCase() || `${slug}@external.invalid`;
     if (await User.exists({ email })) return res.status(409).json({ success: false, message: 'That email is already used by someone else' });

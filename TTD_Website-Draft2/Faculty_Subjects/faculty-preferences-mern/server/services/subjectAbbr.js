@@ -49,7 +49,7 @@ export function courseAbbrOf(slot) {
 // What the class timetable cell shows. BE electives show the group (PE-I) because several options run in
 // that period; M.Tech electives show the option itself.
 export function classLabel(slot) {
-  if (slot.group && slot.courseCode && !String(slot.semKey || '').startsWith('M.Tech')) {
+  if (slot.group) {
     if (slot.kind === 'elective') return slot.group;
     if (slot.kind === 'lab') return `${slot.group} LAB`;
   }

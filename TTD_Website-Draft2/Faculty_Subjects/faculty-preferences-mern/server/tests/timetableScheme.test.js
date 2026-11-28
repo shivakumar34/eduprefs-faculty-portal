@@ -23,3 +23,9 @@ test('older slots are matched to their scheme course', () => {
   assert.equal(inferCourse({ kind: 'lab', semKey: 'IV', title: 'X', subject: { name: 'Database Management Systems & Lab', code: '22CSC11N' } }).courseCode, '22CSC13N');
   assert.equal(inferCourse({ kind: 'elective', semKey: 'IV', title: 'FC', subject: { name: 'Fundamentals of Cryptography', code: '22ITE03' } }).courseCode, '22ITE03');
 });
+
+import { classLabel } from '../services/subjectAbbr.js';
+test('elective slots show only their group in the grid', () => {
+  assert.equal(classLabel({ kind: 'elective', group: 'PE-2', semKey: 'M.Tech II', title: 'RL' }), 'PE-2');
+  assert.equal(classLabel({ kind: 'lab', group: 'PE-4', semKey: 'M.Tech II', title: 'QC LAB' }), 'PE-4 LAB');
+});
