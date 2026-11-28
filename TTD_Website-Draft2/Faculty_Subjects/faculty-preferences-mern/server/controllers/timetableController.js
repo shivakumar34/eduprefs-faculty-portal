@@ -96,8 +96,14 @@ const deny = (res) => res.status(403).json({ success: false, message: 'You can o
 
 export const getMeta = async (req, res, next) => {
   try {
-    const meta = buildMeta(req.query);
-    if (isTeacher(req)) meta.classes = restrictClasses(meta.classes, await teacherKeys(req, scope(req.query)));
+    const q = { ...req.query };
+    if (!q.academicYear) {
+      // No term asked for: open the one worked on last, else the current AY
+      const last = await TimetableSlot.findOne().sort({ updatedAt: -1 }).select('academicYear semType').lean();
+      if (last) { q.academicYear = last.academicYear; q.semType = last.semType; }
+    }
+    const meta = buildMeta(q);
+    if (isTeacher(req)) meta.classes = restrictClasses(meta.classes, await teacherKeys(req, scope(q)));
     res.json({ success: true, data: meta });
   } catch (e) {
     next(e);
