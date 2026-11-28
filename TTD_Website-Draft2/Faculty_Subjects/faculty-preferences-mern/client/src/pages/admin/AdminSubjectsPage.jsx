@@ -25,6 +25,7 @@ const AdminSubjectsPage = () => {
   const [formData, setFormData] = useState({
     name: '',
     code: '',
+    shortName: '',
     description: '',
     credits: 3,
     theoryHours: '',
@@ -104,6 +105,7 @@ const AdminSubjectsPage = () => {
     setFormData({
       name: subject.name,
       code: subject.code,
+      shortName: subject.shortName || '',
       description: subject.description || '',
       credits: subject.credits,
       theoryHours: subject.theoryHours || '',
@@ -139,6 +141,7 @@ const AdminSubjectsPage = () => {
     setFormData({
       name: '',
       code: '',
+      shortName: '',
       description: '',
       credits: 3,
       theoryHours: '',
@@ -487,6 +490,16 @@ const AdminSubjectsPage = () => {
                         onChange={(e) => setFormData({ ...formData, labHours: e.target.value })} placeholder="e.g. 6" />
                     </div>
                     <p className="col-span-2 text-xs text-slate-500 -mt-3">Used for the workload column in the allocation sheet. Leave empty if unknown (credits are used instead).</p>
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="shortName">Short name for timetables</Label>
+                    <Input
+                      id="shortName"
+                      value={formData.shortName}
+                      onChange={(e) => setFormData({ ...formData, shortName: e.target.value })}
+                      placeholder="e.g. DBMS (the lab shows as DBMS LAB). Leave empty to use the usual short name"
+                    />
                   </div>
 
                   <div className="space-y-2">

@@ -158,10 +158,12 @@ function drawExcel(wb, sh) {
         c0 += cell.span;
       });
       ws.getRow(r).height = tableHeights[ti][ri];
+      const isHeading = !!row[0]?.heading;
       for (let c = 1; c <= NCOL; c++) {
         ws.getCell(r, c).border = BORDER;
-        ws.getCell(r, c).alignment = { vertical: 'middle', wrapText: true, horizontal: t.center ? 'center' : 'left' };
-        ws.getCell(r, c).font = { size: 9.5 };
+        ws.getCell(r, c).alignment = { vertical: 'middle', wrapText: true, horizontal: isHeading || t.center ? 'center' : 'left' };
+        ws.getCell(r, c).font = { size: 9.5, bold: isHeading };
+        if (isHeading) ws.getCell(r, c).fill = HEAD_FILL;
       }
     });
     r += 1;
@@ -305,7 +307,7 @@ function pdfPage(doc, sh) {
       const h = tableRowH(row, k);
       let c0 = 1;
       row.forEach((c) => {
-        cell(c0, c.span, y, h, c.text, { align: t.center ? 'center' : 'left', size: TBL_FONT, wrap: true });
+        cell(c0, c.span, y, h, c.text, c.heading ? { align: 'center', fill: true, bold: true, size: TBL_FONT } : { align: t.center ? 'center' : 'left', size: TBL_FONT, wrap: true });
         c0 += c.span;
       });
       y += h;

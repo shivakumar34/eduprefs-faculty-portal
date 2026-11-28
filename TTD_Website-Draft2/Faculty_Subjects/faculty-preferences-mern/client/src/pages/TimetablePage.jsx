@@ -15,6 +15,7 @@ const KIND_LABEL = {
   theory: 'Theory',
   lab: 'Lab',
   project: 'Project',
+  elective: 'Elective (several subjects in the same period)',
   activity: 'Activity (library, sports...)',
   external: 'Other dept / First Year (blocked)',
   blocked: 'Blocked',
@@ -24,6 +25,7 @@ const KIND_COLOR = {
   theory: 'bg-blue-50 border-blue-200',
   lab: 'bg-emerald-50 border-emerald-200',
   project: 'bg-violet-50 border-violet-200',
+  elective: 'bg-cyan-50 border-cyan-200',
   activity: 'bg-amber-50 border-amber-200',
   external: 'bg-rose-50 border-rose-200',
   blocked: 'bg-rose-50 border-rose-200',
@@ -119,7 +121,7 @@ export default function TimetablePage() {
   const [slots, setSlots] = useState([]);
   const [faculty, setFaculty] = useState([]);
   const [subjects, setSubjects] = useState([]);
-  const [view, setView] = useState('class'); // class | faculty | room
+  const [view, setView] = useState(isAdmin ? 'class' : 'faculty'); // class | faculty | room (teachers start on their own)
   const [semKey, setSemKey] = useState('');
   const [section, setSection] = useState('');
   const [facultyId, setFacultyId] = useState('');
@@ -148,15 +150,17 @@ export default function TimetablePage() {
 
   useEffect(() => {
     refreshFaculty();
-    api.get('/subjects').then((r) => setSubjects(r.data.data || [])).catch(() => {});
+    api.get('/timetable/subjects').then((r) => setSubjects(r.data.data || [])).catch(() => {});
   }, [refreshFaculty]);
 
   useEffect(() => {
     if (!meta) return;
     const known = meta.classes.find((c) => c.semKey === semKey);
     if (!known) {
-      setSemKey(meta.classes[0].semKey);
-      setSection(meta.classes[0].sections[0]);
+      if (meta.classes[0]) {
+        setSemKey(meta.classes[0].semKey);
+        setSection(meta.classes[0].sections[0]);
+      }
     } else if (!known.sections.includes(section)) {
       setSection(known.sections[0]);
     }
@@ -235,14 +239,14 @@ export default function TimetablePage() {
           <p className="text-muted-foreground text-sm">
             {isAdmin
               ? 'Click a period to allot it. Anything already allotted shows up in the faculty and lab-room views automatically.'
-              : 'Department timetables (view only).'}
+              : 'Your timetable, and the classes you teach, take labs for, or are in-charge or mentor of (view only).'}
           </p>
         </div>
 
         <div className="flex flex-wrap gap-2 items-end">
-          {['class', 'faculty', 'room'].map((v) => (
+          {(isAdmin ? ['class', 'faculty', 'room'] : meta.classes.length ? ['faculty', 'class'] : ['faculty']).map((v) => (
             <Button key={v} variant={view === v ? 'default' : 'outline'} onClick={() => setView(v)}>
-              {v === 'class' ? 'Class timetable' : v === 'faculty' ? 'Individual timetable' : 'Lab room timetable'}
+              {v === 'class' ? (isAdmin ? 'Class timetable' : 'My classes') : v === 'faculty' ? (isAdmin ? 'Individual timetable' : 'My timetable') : 'Lab room timetable'}
             </Button>
           ))}
 
@@ -256,7 +260,7 @@ export default function TimetablePage() {
               </select>
             </>
           )}
-          {view === 'faculty' && (
+          {view === 'faculty' && isAdmin && (
             <select className={selectCls + ' w-72'} value={facultyId} onChange={(e) => setFacultyId(e.target.value)}>
               {faculty.map((f) => <option key={f._id} value={f._id}>{f.fullName}{f.department ? ` (${f.department})` : ''}</option>)}
             </select>
@@ -275,7 +279,7 @@ export default function TimetablePage() {
           <Button variant="outline" size="sm" onClick={() => download(false, 'pdf')}>
             <Download className="w-4 h-4 mr-1" /> This one (PDF)
           </Button>
-          {view === 'faculty' ? (
+          {!isAdmin ? null : view === 'faculty' ? (
             <>
               <Button variant="outline" size="sm" onClick={() => download(true, 'xlsx', 'it')}>
                 <Download className="w-4 h-4 mr-1" /> All IT faculty (Excel)
@@ -347,13 +351,15 @@ export default function TimetablePage() {
           onClose={() => setDialog(null)}
           onSaved={() => { setDialog(null); load(); }}
           onRemove={removeBlock}
+          onFacultyAdded={refreshFaculty}
         />
       )}
     </DashboardLayout>
   );
 }
 
-function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, onClose, onSaved, onRemove }) {
+function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, onClose, onSaved, onRemove, onFacultyAdded }) {
+  const [ext, setExt] = useState(null); // { fullName, department, phone } while the add-faculty form is open
   const [kind, setKind] = useState('theory');
   const [title, setTitle] = useState('');
   const [subject, setSubject] = useState('');
@@ -367,13 +373,50 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
   const [busy, setBusy] = useState(false);
 
   const sections = ['ALL', ...(meta.classes.find((c) => c.semKey === semKey)?.sections || [])];
-  const needsClass = ['theory', 'lab', 'project', 'activity'].includes(kind);
+  const needsClass = ['theory', 'lab', 'project', 'elective', 'activity'].includes(kind);
   const isBlock = kind === 'external' || kind === 'blocked';
+
+  // Faculty already allotted to each subject in the EduPrefs allocation (suggestions only; any faculty can still be ticked)
+  const [allotted, setAllotted] = useState({});
+  const [auto, setAuto] = useState([]); // faculty ticked automatically for the chosen subject
+  useEffect(() => {
+    api.get('/timetable/subject-faculty', { params: scopeParams }).then((r) => setAllotted(r.data.data || {})).catch(() => {});
+  }, [scopeParams]);
+  const suggested = allotted[subject] || [];
+
+  // One EduPrefs subject can be theory + lab: the type chosen above decides which part is being allotted.
+  const labelFor = (s, k) => { const a = s.shortName || s.abbr || s.name; return k === 'lab' && !/\blab\b/i.test(a) ? `${a} LAB` : a; };
+  const hasTheory = (s) => !(s.theoryHours > 0) ? !(s.labHours > 0) : true;
+  const hasLab = (s) => !(s.labHours > 0) ? !(s.theoryHours > 0) : true;
+  const chosen = subjects.find((x) => x._id === subject);
+  const semNo = { I: 1, II: 2, III: 3, IV: 4, V: 5, VI: 6, VII: 7, VIII: 8 }[semKey];
+  const peForSem = subjects.filter((s) => s.professionalElective && (!semNo || !s.semesterNumber || s.semesterNumber === semNo));
+  const subjectChoices =
+    kind === 'elective'
+      ? peForSem.length ? peForSem : subjects // professional electives of this semester first; everything if none are marked
+      : subjects.filter((s) => (kind === 'lab' ? hasLab(s) : kind === 'theory' ? hasTheory(s) : true));
+
+  const changeKind = (k) => {
+    setKind(k);
+    // An elective slot is the same for every section; the subjects differ, so default to all sections.
+    if (k === 'elective') setSection('ALL');
+    else if (kind === 'elective') setSection(defaults.section);
+    if (['theory', 'lab'].includes(k) && ['theory', 'lab'].includes(kind) && chosen) {
+      setTitle(labelFor(chosen, k)); // same subject, other part
+    } else {
+      setTitle('');
+      setSubject('');
+    }
+  };
 
   const pickSubject = (id) => {
     setSubject(id);
     const s = subjects.find((x) => x._id === id);
-    if (s) setTitle(s.code ? `${s.name}` : s.name);
+    if (s) setTitle(labelFor(s, kind));
+    // One faculty allotted: tick them. Several (sections): leave the choice to the coordinator.
+    const next = (allotted[id] || []).length === 1 ? allotted[id] : [];
+    setFacultyIds((cur) => [...cur.filter((x) => !auto.includes(x)), ...next.filter((x) => !cur.includes(x))]);
+    setAuto(next);
   };
 
   const submit = async (force = false) => {
@@ -405,6 +448,18 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
     }
   };
 
+  const addExternal = async () => {
+    try {
+      const r = await api.post('/timetable/external-faculty', ext);
+      await onFacultyAdded();
+      setFacultyIds((cur) => (cur.includes(r.data.data._id) ? cur : [...cur, r.data.data._id]));
+      toast.success(r.data.existed ? 'Already in the list - ticked' : 'Faculty added and ticked');
+      setExt(null);
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not add faculty');
+    }
+  };
+
   const toggleFaculty = (id) =>
     setFacultyIds((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
 
@@ -423,7 +478,7 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
             <div className="font-medium">Already in this slot</div>
             {dialog.existing.map((s) => (
               <div key={s._id} className="flex items-center justify-between">
-                <span>{s.title}{s.batch ? ` (${s.batch})` : ''} {s.semKey} {s.section}</span>
+                <span>{s.title}{s.batch ? ` (${s.batch})` : ''} {s.semKey} {s.section}{(s.faculty || []).length ? ` - ${(s.faculty || []).map((f) => f.fullName).join(', ')}` : ''}</span>
                 <Button size="sm" variant="ghost" onClick={() => onRemove(s.blockId)}>
                   <Trash2 className="w-4 h-4 mr-1" /> Remove block
                 </Button>
@@ -435,9 +490,15 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
         <div className="grid grid-cols-2 gap-3">
           <div className="col-span-2">
             <Label>Type</Label>
-            <select className={selectCls} value={kind} onChange={(e) => { setKind(e.target.value); setTitle(''); setSubject(''); }}>
+            <select className={selectCls} value={kind} onChange={(e) => changeKind(e.target.value)}>
               {Object.entries(KIND_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
+            {kind === 'elective' && (
+              <p className="text-xs text-muted-foreground mt-1">
+                Use this for professional / open electives. Allot each elective subject in the same period one by one, each with its own faculty and room.
+                Section ALL puts it in every section's timetable.
+              </p>
+            )}
           </div>
 
           {needsClass && (
@@ -457,13 +518,19 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
             </>
           )}
 
-          {(kind === 'theory' || kind === 'lab' || kind === 'project') && (
+          {(kind === 'theory' || kind === 'lab' || kind === 'project' || kind === 'elective') && (
             <div className="col-span-2">
               <Label>Subject</Label>
               <select className={selectCls} value={subject} onChange={(e) => pickSubject(e.target.value)}>
                 <option value="">-- choose --</option>
-                {subjects.map((s) => <option key={s._id} value={s._id}>{s.code} - {s.name}</option>)}
+                {subjectChoices.map((s) => <option key={s._id} value={s._id}>{s.code} - {s.name}{kind === 'elective' && s.peGroupName ? ` (${s.peGroupName})` : ''}</option>)}
               </select>
+              {chosen && (chosen.theoryHours > 0 || chosen.labHours > 0) && (
+                <p className="text-xs text-muted-foreground mt-1">
+                  Per week: theory {chosen.theoryHours || 0}h, lab {chosen.labHours || 0}h.
+                  {chosen.theoryHours > 0 && chosen.labHours > 0 && ' This subject has both parts: change Type above to switch between Theory and Lab; it keeps the subject and faculty.'}
+                </p>
+              )}
             </div>
           )}
 
@@ -509,13 +576,36 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
           <div>
             <Label>Faculty {facultyIds.length > 0 && <span className="text-muted-foreground">({facultyIds.length} chosen)</span>}</Label>
             <div className="max-h-40 overflow-y-auto border rounded p-2 grid grid-cols-2 gap-1 text-sm">
-              {faculty.map((f) => (
+              {[...faculty.filter((f) => suggested.includes(f._id)), ...faculty.filter((f) => !suggested.includes(f._id))].map((f) => (
                 <label key={f._id} className="flex items-center gap-2 cursor-pointer">
                   <input type="checkbox" checked={facultyIds.includes(f._id)} onChange={() => toggleFaculty(f._id)} />
                   <span>{f.fullName}</span>
+                  {suggested.includes(f._id) && <Badge variant="secondary" className="text-[10px]">allotted</Badge>}
                 </label>
               ))}
             </div>
+            {ext ? (
+              <div className="mt-2 rounded border p-2 grid grid-cols-3 gap-2 items-end">
+                <div><Label>Name</Label><Input value={ext.fullName} onChange={(e) => setExt({ ...ext, fullName: e.target.value })} placeholder="Dr. A. Kumar" /></div>
+                <div><Label>Department</Label><Input value={ext.department} onChange={(e) => setExt({ ...ext, department: e.target.value })} placeholder="Mathematics" /></div>
+                <div><Label>Phone (optional)</Label><Input value={ext.phone} onChange={(e) => setExt({ ...ext, phone: e.target.value })} /></div>
+                <div className="col-span-3 flex gap-2">
+                  <Button size="sm" onClick={addExternal} disabled={!ext.fullName.trim() || !ext.department.trim()}>Add and tick</Button>
+                  <Button size="sm" variant="ghost" onClick={() => setExt(null)}>Cancel</Button>
+                </div>
+              </div>
+            ) : (
+              <Button size="sm" variant="outline" className="mt-2" onClick={() => setExt({ fullName: '', department: '', phone: '' })}>
+                + Faculty not in the list (other department)
+              </Button>
+            )}
+            {subject && (
+              <p className="text-xs text-muted-foreground mt-1">
+                {suggested.length
+                  ? `Allotted to this subject in Allocate Subjects: ${faculty.filter((f) => suggested.includes(f._id)).map((f) => f.fullName).join(', ')}. They are listed first; tick anyone else (other department, first year) manually.`
+                  : 'Nobody is allotted to this subject yet. Tick the faculty manually.'}
+              </p>
+            )}
           </div>
         )}
 

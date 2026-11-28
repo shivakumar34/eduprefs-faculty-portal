@@ -5,6 +5,8 @@
 // Sheet columns (8): Day | P1 | P2 | P3 | lunch | P4 | P5 | P6
 // Column widths are chosen so the whole sheet has the proportions of an A4 page, which lets
 // Excel's "fit to page" fill the paper instead of leaving it half empty.
+import { subjectAbbr, gridLabel } from './subjectAbbr.js';
+
 export const COL_WIDTHS_PORTRAIT = [11, 15, 15, 15, 3.5, 15, 15, 15];
 export const COL_WIDTHS_LANDSCAPE = [13, 21, 21, 21, 4, 21, 21, 21];
 export const colWidthsFor = (orientation) => (orientation === 'landscape' ? COL_WIDTHS_LANDSCAPE : COL_WIDTHS_PORTRAIT);
@@ -13,6 +15,11 @@ const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI'];
 
 const clean = (n = '') => String(n).replace(/\s+/g, ' ').trim();
 const idOf = (v) => String(v && v._id ? v._id : v);
+// A subject taught as theory and lab shares one record; the lab row is named "<subject> Lab".
+const courseName = (s) => {
+  const name = s.subject?.name || s.title;
+  return s.kind === 'lab' && !/\blab\b/i.test(name) ? `${name} Lab` : name;
+};
 const batchSuffix = (s) => (s.batch ? ` (${s.batch})` : '');
 const facultyNames = (s) => (s.faculty || []).map((f) => clean(f.fullName)).join(', ');
 
@@ -72,21 +79,29 @@ function classSheet(meta, slots, settings, semKey, section) {
 
   // Subject / faculty table (theory, labs, projects; activities are not courses)
   const seen = new Set();
-  const subjectRows = [];
+  const core = [];
+  const practicals = [];
   for (const s of mine) {
     if (['activity', 'external', 'blocked'].includes(s.kind)) continue;
-    const key = `${s.title}|${(s.faculty || []).map(idOf).join(',')}|${s.batch || ''}`;
+    const key = `${s.kind === 'lab' ? 'L' : 'T'}|${s.subject?._id || s.title}|${(s.faculty || []).map(idOf).join(',')}`;
     if (seen.has(key)) continue;
     seen.add(key);
     const fac = s.faculty || [];
-    subjectRows.push([
+    const abbr = s.subject ? subjectAbbr(s.subject, s.kind) : '';
+    const row = [
       { text: s.subject?.code || '', span: 1 },
-      { text: `${s.subject?.name || s.title}${batchSuffix(s)}`, span: 2 },
+      { text: `${courseName(s)}${abbr ? ` (${abbr})` : ''}`, span: 2 },
       { text: fac.map((f) => clean(f.fullName)).join('\n'), span: 2 },
       { text: fac.map((f) => f.email || '').join('\n'), span: 2 },
       { text: fac.map((f) => f.phone || '').join('\n'), span: 1 },
-    ]);
+    ];
+    (s.kind === 'lab' ? practicals : core).push(row);
   }
+  const heading = (text) => [{ text, span: 8, heading: true }];
+  const subjectRows = [
+    ...(core.length ? [heading('Core Subjects'), ...core] : []),
+    ...(practicals.length ? [heading('Practicals'), ...practicals] : []),
+  ];
 
   const inch = [
     personRow('Class Incharge', cls.classIncharge || {}),
@@ -106,7 +121,7 @@ function classSheet(meta, slots, settings, semKey, section) {
     ],
     infoLine: [`Class: ${semKey} Semester ${section}`, `W.E.F.: ${settings.wef || ''}`, `Room No: ${cls.room || ''}`],
     ...common(meta),
-    rows: gridRows(meta, mine, (s) => `${s.title}${batchSuffix(s)}`),
+    rows: gridRows(meta, mine, (s) => `${gridLabel(s)}${batchSuffix(s)}`),
     tables: [
       { head: [['Sub-Code', 1], ['Course Name', 2], ['Name of the Faculty', 2], ['Mail ID', 2], ['Mobile Number', 1]], rows: subjectRows },
       { head: [['Incharges and Co-Ordinators', 3], ['Name of the Faculty', 2], ['Mail ID', 2], ['Mobile Number', 1]], rows: [...inch, ...mentors] },
@@ -129,13 +144,13 @@ function facultySheet(meta, slots, f) {
     ],
     infoLine: [`Name: ${clean(f.fullName)}`, f.phone ? `Ph: ${f.phone}` : '', ''],
     ...common(meta),
-    rows: gridRows(meta, mine, (s) => `${s.title}${s.semKey ? ' ' + s.semKey + ' SEM ' + (s.section || '') : ''}${batchSuffix(s)}`),
+    rows: gridRows(meta, mine, (s) => `${gridLabel(s)}${s.semKey ? ' ' + s.semKey + ' SEM ' + (s.section || '') : ''}${batchSuffix(s)}`),
     tables: [
       {
         head: [['WORK LOAD', 1], ['Theory:', 1], ['Practical:', 1], ['Projects:', 1], ['Mentor / Others:', 2], ['Total:', 2]],
         rows: [[
           { text: '', span: 1 },
-          { text: String(count(['theory'])), span: 1 },
+          { text: String(count(['theory', 'elective'])), span: 1 },
           { text: String(count(['lab'])), span: 1 },
           { text: String(count(['project'])), span: 1 },
           { text: String(count(['activity', 'external', 'blocked'])), span: 2 },
@@ -161,7 +176,7 @@ function roomSheet(meta, slots, room) {
     ],
     infoLine: [room, '', ''],
     ...common(meta),
-    rows: gridRows(meta, mine, (s) => `${s.title} ${s.semKey || ''} ${s.section || ''}${batchSuffix(s)}\n${facultyNames(s)}`),
+    rows: gridRows(meta, mine, (s) => `${gridLabel(s)} ${s.semKey || ''} ${s.section || ''}${batchSuffix(s)}\n${facultyNames(s)}`),
     tables: [],
     footerLeft: 'Time Table Incharges',
     footer: 'Head of the Department',

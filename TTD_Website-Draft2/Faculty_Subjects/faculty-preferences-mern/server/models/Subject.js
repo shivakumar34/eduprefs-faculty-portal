@@ -18,6 +18,8 @@ const subjectSchema = new mongoose.Schema(
       type: String,
       trim: true,
     },
+    // Short name shown in timetables (DBMS, DAA). Empty = taken from earlier timetables or built from the name.
+    shortName: { type: String, trim: true, default: '' },
     credits: {
       type: Number,
       default: 3,

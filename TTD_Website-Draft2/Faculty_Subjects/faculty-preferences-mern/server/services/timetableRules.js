@@ -9,6 +9,8 @@
 //   HARD  - a faculty member can only be in one place per period (a blocked slot = busy)
 //   HARD  - a faculty member can be allotted at most MAX_PERIODS_PER_DAY periods a day
 //   HARD  - a class/batch and a room can only hold one entry per period
+//           (except electives: several elective subjects run in the same period for the same class,
+//           each with its own faculty and room)
 //   HARD  - a multi-period block must stay inside one half of the day (no crossing lunch)
 //   SOFT  - a theory subject should be placed in period 1 at most once a week per section
 
@@ -85,12 +87,20 @@ export function checkPlacement(existing, proposed, opts = {}) {
           with: e,
         });
       }
-      if (classesOverlap(p, e)) {
+      if (classesOverlap(p, e) && p.kind === 'elective' && e.kind === 'theory') {
+        // An elective allotted earlier as plain theory: allowed (parallel electives) but confirm it.
+        warnings.push({
+          code: 'elective-parallel',
+          day: p.day,
+          period: p.period,
+          message: `${p.semKey} ${p.section} already has "${describe(e)}" (Theory) on ${slotName(p)}. Fine if both are parallel electives; otherwise remove one.`,
+        });
+      } else if (classesOverlap(p, e) && !(p.kind === 'elective' && e.kind === 'elective')) {
         errors.push({
           code: 'class-busy',
           day: p.day,
           period: p.period,
-          message: `${p.semKey} ${p.section}${p.batch ? ' ' + p.batch : ''} already has "${describe(e)}" on ${slotName(p)}.`,
+          message: `${p.semKey} ${p.section}${p.batch ? ' ' + p.batch : ''} already has "${describe(e)}" on ${slotName(p)}.${['theory', 'elective'].includes(p.kind) && ['theory', 'elective'].includes(e.kind) ? ' If these are parallel electives, set Type to Elective.' : ''}`,
           with: e,
         });
       }
