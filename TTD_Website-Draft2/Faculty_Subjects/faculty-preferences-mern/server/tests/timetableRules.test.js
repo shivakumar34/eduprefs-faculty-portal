@@ -84,3 +84,14 @@ test('free slots exclude busy periods and full days', () => {
   assert.ok(!free.some((s) => s.day === 1 && s.period === 3));
   assert.ok(free.some((s) => s.day === 1 && s.period === 1));
 });
+
+test('several electives can share a class period, but not with a normal class, and faculty/rooms still clash', () => {
+  const base = { day: 1, period: 4, semKey: 'VII', section: 'ALL', kind: 'elective' };
+  const pe1 = { ...base, title: 'PE-1 Cloud', faculty: ['a'], room: 'L-1', blockId: 'b1' };
+  const pe2 = { ...base, title: 'PE-1 IoT', faculty: ['b'], room: 'L-2', blockId: 'b2' };
+  assert.equal(checkPlacement([pe1], [pe2]).errors.length, 0);
+  assert.deepEqual(checkPlacement([pe1], [{ ...pe2, faculty: ['a'] }]).errors.map((e) => e.code), ['faculty-busy']);
+  assert.deepEqual(checkPlacement([pe1], [{ ...pe2, room: 'L-1' }]).errors.map((e) => e.code), ['room-busy']);
+  const theory = { ...base, kind: 'theory', section: 'IT-1', title: 'DAA', faculty: ['c'], blockId: 'b3' };
+  assert.deepEqual(checkPlacement([pe1], [theory]).errors.map((e) => e.code), ['class-busy']);
+});

@@ -9,6 +9,8 @@
 //   HARD  - a faculty member can only be in one place per period (a blocked slot = busy)
 //   HARD  - a faculty member can be allotted at most MAX_PERIODS_PER_DAY periods a day
 //   HARD  - a class/batch and a room can only hold one entry per period
+//           (except electives: several elective subjects run in the same period for the same class,
+//           each with its own faculty and room)
 //   HARD  - a multi-period block must stay inside one half of the day (no crossing lunch)
 //   SOFT  - a theory subject should be placed in period 1 at most once a week per section
 
@@ -85,7 +87,7 @@ export function checkPlacement(existing, proposed, opts = {}) {
           with: e,
         });
       }
-      if (classesOverlap(p, e)) {
+      if (classesOverlap(p, e) && !(p.kind === 'elective' && e.kind === 'elective')) {
         errors.push({
           code: 'class-busy',
           day: p.day,

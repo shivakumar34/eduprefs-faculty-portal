@@ -15,6 +15,7 @@ const KIND_LABEL = {
   theory: 'Theory',
   lab: 'Lab',
   project: 'Project',
+  elective: 'Elective (several subjects in the same period)',
   activity: 'Activity (library, sports...)',
   external: 'Other dept / First Year (blocked)',
   blocked: 'Blocked',
@@ -24,6 +25,7 @@ const KIND_COLOR = {
   theory: 'bg-blue-50 border-blue-200',
   lab: 'bg-emerald-50 border-emerald-200',
   project: 'bg-violet-50 border-violet-200',
+  elective: 'bg-cyan-50 border-cyan-200',
   activity: 'bg-amber-50 border-amber-200',
   external: 'bg-rose-50 border-rose-200',
   blocked: 'bg-rose-50 border-rose-200',
@@ -369,7 +371,7 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
   const [busy, setBusy] = useState(false);
 
   const sections = ['ALL', ...(meta.classes.find((c) => c.semKey === semKey)?.sections || [])];
-  const needsClass = ['theory', 'lab', 'project', 'activity'].includes(kind);
+  const needsClass = ['theory', 'lab', 'project', 'elective', 'activity'].includes(kind);
   const isBlock = kind === 'external' || kind === 'blocked';
 
   // Faculty already allotted to each subject in the EduPrefs allocation (suggestions only; any faculty can still be ticked)
@@ -469,6 +471,12 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
             <select className={selectCls} value={kind} onChange={(e) => changeKind(e.target.value)}>
               {Object.entries(KIND_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
+            {kind === 'elective' && (
+              <p className="text-xs text-muted-foreground mt-1">
+                Use this for professional / open electives. Allot each elective subject in the same period one by one, each with its own faculty and room.
+                Section ALL puts it in every section's timetable.
+              </p>
+            )}
           </div>
 
           {needsClass && (
@@ -488,7 +496,7 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
             </>
           )}
 
-          {(kind === 'theory' || kind === 'lab' || kind === 'project') && (
+          {(kind === 'theory' || kind === 'lab' || kind === 'project' || kind === 'elective') && (
             <div className="col-span-2">
               <Label>Subject</Label>
               <select className={selectCls} value={subject} onChange={(e) => pickSubject(e.target.value)}>

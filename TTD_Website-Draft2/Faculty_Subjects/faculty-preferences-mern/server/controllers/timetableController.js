@@ -127,7 +127,7 @@ export const placeBlock = async (req, res, next) => {
     if (!title || !kind || day == null || !startPeriod) {
       return res.status(400).json({ success: false, message: 'day, startPeriod, kind and title are required' });
     }
-    const needsClass = ['theory', 'lab', 'project', 'activity'].includes(kind);
+    const needsClass = ['theory', 'lab', 'project', 'elective', 'activity'].includes(kind);
     if (needsClass && (!semKey || !section)) {
       return res.status(400).json({ success: false, message: 'Choose the semester and section' });
     }

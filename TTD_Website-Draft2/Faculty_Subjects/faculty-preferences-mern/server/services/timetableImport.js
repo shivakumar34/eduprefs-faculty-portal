@@ -20,7 +20,7 @@ export const TEMPLATE_COLUMNS = [
   { key: 'faculty', header: 'Faculty', width: 40, note: 'Name or CBIT email; separate several with ;  (blocked/external rows need the faculty)' },
 ];
 
-const KINDS = ['theory', 'lab', 'project', 'activity', 'external', 'blocked'];
+const KINDS = ['theory', 'lab', 'project', 'elective', 'activity', 'external', 'blocked'];
 
 const normName = (s = '') =>
   String(s)
@@ -83,7 +83,7 @@ export function planImport(rows, ctx) {
     if (!Number.isInteger(start) || start < 1 || start > PERIODS_PER_DAY) fail('Start Period must be 1 to 6');
     if (!Number.isInteger(count) || count < 1 || start + count - 1 > PERIODS_PER_DAY) fail('No. of Periods goes past period 6');
 
-    const needsClass = ['theory', 'lab', 'project', 'activity'].includes(kind);
+    const needsClass = ['theory', 'lab', 'project', 'elective', 'activity'].includes(kind);
     const semKey = String(r.semKey).trim();
     const section = String(r.section).trim();
     if (needsClass && (!semKey || !section)) fail('Semester and Section are required');

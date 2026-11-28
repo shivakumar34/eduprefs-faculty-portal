@@ -140,7 +140,7 @@ function facultySheet(meta, slots, f) {
         head: [['WORK LOAD', 1], ['Theory:', 1], ['Practical:', 1], ['Projects:', 1], ['Mentor / Others:', 2], ['Total:', 2]],
         rows: [[
           { text: '', span: 1 },
-          { text: String(count(['theory'])), span: 1 },
+          { text: String(count(['theory', 'elective'])), span: 1 },
           { text: String(count(['lab'])), span: 1 },
           { text: String(count(['project'])), span: 1 },
           { text: String(count(['activity', 'external', 'blocked'])), span: 2 },
