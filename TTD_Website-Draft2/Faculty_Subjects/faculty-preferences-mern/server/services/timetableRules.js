@@ -87,12 +87,20 @@ export function checkPlacement(existing, proposed, opts = {}) {
           with: e,
         });
       }
-      if (classesOverlap(p, e) && !(p.kind === 'elective' && e.kind === 'elective')) {
+      if (classesOverlap(p, e) && p.kind === 'elective' && e.kind === 'theory') {
+        // An elective allotted earlier as plain theory: allowed (parallel electives) but confirm it.
+        warnings.push({
+          code: 'elective-parallel',
+          day: p.day,
+          period: p.period,
+          message: `${p.semKey} ${p.section} already has "${describe(e)}" (Theory) on ${slotName(p)}. Fine if both are parallel electives; otherwise remove one.`,
+        });
+      } else if (classesOverlap(p, e) && !(p.kind === 'elective' && e.kind === 'elective')) {
         errors.push({
           code: 'class-busy',
           day: p.day,
           period: p.period,
-          message: `${p.semKey} ${p.section}${p.batch ? ' ' + p.batch : ''} already has "${describe(e)}" on ${slotName(p)}.`,
+          message: `${p.semKey} ${p.section}${p.batch ? ' ' + p.batch : ''} already has "${describe(e)}" on ${slotName(p)}.${['theory', 'elective'].includes(p.kind) && ['theory', 'elective'].includes(e.kind) ? ' If these are parallel electives, set Type to Elective.' : ''}`,
           with: e,
         });
       }

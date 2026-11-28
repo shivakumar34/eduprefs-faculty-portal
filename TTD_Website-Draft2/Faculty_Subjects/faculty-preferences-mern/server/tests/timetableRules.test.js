@@ -95,3 +95,13 @@ test('several electives can share a class period, but not with a normal class, a
   const theory = { ...base, kind: 'theory', section: 'IT-1', title: 'DAA', faculty: ['c'], blockId: 'b3' };
   assert.deepEqual(checkPlacement([pe1], [theory]).errors.map((e) => e.code), ['class-busy']);
 });
+
+test('an elective next to an earlier plain-theory entry is a warning, not an error; theory on theory hints at Elective', () => {
+  const old = { day: 0, period: 4, semKey: 'IV', section: 'IT-1', kind: 'theory', title: 'Fundamentals of Cryptography', faculty: ['a'], blockId: 'b1' };
+  const pe = { day: 0, period: 4, semKey: 'IV', section: 'IT-1', kind: 'elective', title: 'MMAD', faculty: ['b'], blockId: 'b2' };
+  const r = checkPlacement([old], [pe]);
+  assert.equal(r.errors.length, 0);
+  assert.deepEqual(r.warnings.map((w) => w.code), ['elective-parallel']);
+  const t = checkPlacement([old], [{ ...pe, kind: 'theory' }]);
+  assert.match(t.errors[0].message, /set Type to Elective/);
+});
