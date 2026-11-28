@@ -139,10 +139,22 @@ export default function TimetablePage() {
   const [dialog, setDialog] = useState(null); // { day, period, existing[] }
   const [availability, setAvailability] = useState(null);
 
-  const [sel, setSel] = useState({ academicYear: '', semType: '' }); // empty = server default (current AY)
+  const [sel, setSelRaw] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('tt-term')) || { academicYear: '', semType: '' }; } catch { return { academicYear: '', semType: '' }; }
+  }); // empty = server picks the term last worked on
+  const setSel = (v) => setSelRaw((cur) => {
+    const n = typeof v === 'function' ? v(cur) : v;
+    try { if (n.academicYear) localStorage.setItem('tt-term', JSON.stringify(n)); } catch { /* ignore */ }
+    return n;
+  });
   const params = useMemo(() => (sel.academicYear ? sel : {}), [sel]);
 
   const load = useCallback(async () => {
+    if (!params.academicYear) {
+      const m0 = await api.get('/timetable/meta');
+      setSel({ academicYear: m0.data.data.academicYear, semType: m0.data.data.semType });
+      return; // reloads with that term
+    }
     const [m, s] = await Promise.all([api.get('/timetable/meta', { params }), api.get('/timetable/slots', { params })]);
     setMeta(m.data.data);
     setSlots(s.data.data.map((x) => ({ ...x, faculty: x.faculty || [] })));
