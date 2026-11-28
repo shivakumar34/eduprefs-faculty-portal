@@ -432,7 +432,7 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
   const subjectChoices =
     kind === 'elective'
       ? peForSem.length ? peForSem : subjects // professional electives of this semester first; everything if none are marked
-      : subjects.filter((s) => (kind === 'lab' ? hasLab(s) : kind === 'theory' ? hasTheory(s) : true));
+      : subjects.filter((s) => (!semNo || !s.semesterNumber || s.semesterNumber === semNo) && (kind === 'lab' ? hasLab(s) : kind === 'theory' ? hasTheory(s) : true));
 
   const changeKind = (k) => {
     setKind(k);
