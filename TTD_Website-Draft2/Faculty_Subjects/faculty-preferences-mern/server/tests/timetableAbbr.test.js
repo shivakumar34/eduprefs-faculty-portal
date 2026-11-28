@@ -12,6 +12,12 @@ test('short names: built from the name, earlier timetables, or typed by hand', (
   assert.equal(subjectAbbr({ code: 'ZZ1', name: 'Database Management Systems', shortName: 'DBMS-X' }, 'lab'), 'DBMS-X LAB');
 });
 
+test('subjects named "<name> & Lab" give the plain short name', () => {
+  assert.equal(acronym('Database Management Systems & Lab'), 'DBMS');
+  assert.equal(acronym('Enterprise Application Development & Lab'), 'EAD');
+  assert.equal(subjectAbbr({ code: 'Z', name: 'Database Management Systems & Lab' }, 'lab'), 'DBMS LAB');
+});
+
 test('grid shows the short name, but keeps a label typed by hand', () => {
   const subject = { code: 'ZZ1', name: 'Database Management Systems' };
   assert.equal(gridLabel({ kind: 'theory', title: 'Database Management Systems', subject }), 'DBMS');
