@@ -8,7 +8,7 @@ import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
 import { Badge } from '../components/ui/badge';
 import { toast } from 'sonner';
-import { Trash2, AlertTriangle, X, Download, Upload, ArrowUp, ArrowDown } from 'lucide-react';
+import { Trash2, Pencil, AlertTriangle, X, Download, Upload, ArrowUp, ArrowDown } from 'lucide-react';
 import * as XLSX from 'xlsx';
 
 const KIND_LABEL = {
@@ -352,13 +352,15 @@ export default function TimetablePage() {
           onSaved={() => { setDialog(null); load(); }}
           onRemove={removeBlock}
           onFacultyAdded={refreshFaculty}
+          allSlots={slots}
         />
       )}
     </DashboardLayout>
   );
 }
 
-function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, onClose, onSaved, onRemove, onFacultyAdded }) {
+function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, onClose, onSaved, onRemove, onFacultyAdded, allSlots }) {
+  const [editing, setEditing] = useState(null); // { blockId, day, start } while an existing allotment is being changed
   const [ext, setExt] = useState(null); // { fullName, department, phone } while the add-faculty form is open
   const [kind, setKind] = useState('theory');
   const [title, setTitle] = useState('');
@@ -425,8 +427,9 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
     try {
       await api.post('/timetable/place', {
         ...scopeParams,
-        day: dialog.day,
-        startPeriod: dialog.period,
+        day: editing ? editing.day : dialog.day,
+        startPeriod: editing ? editing.start : dialog.period,
+        replaceBlockId: editing?.blockId,
         count,
         kind,
         title,
@@ -438,7 +441,7 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
         room: room || undefined,
         force,
       });
-      toast.success('Allotted');
+      toast.success(editing ? 'Changes saved' : 'Allotted');
       onSaved();
     } catch (err) {
       const d = err.response?.data;
@@ -446,6 +449,23 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
     } finally {
       setBusy(false);
     }
+  };
+
+  // Load an existing allotment into the form; saving replaces the whole block (so periods and label can change).
+  const editBlock = (s) => {
+    const blk = allSlots.filter((x) => x.blockId === s.blockId);
+    setEditing({ blockId: s.blockId, day: s.day, start: Math.min(...blk.map((x) => x.period)) });
+    setKind(s.kind);
+    setTitle(s.title);
+    setSubject(s.subject?._id || '');
+    setFacultyIds((s.faculty || []).map((f) => f._id || f));
+    setSemKey(s.semKey || defaults.semKey);
+    setSection(s.section || defaults.section);
+    setBatch(s.batch || '');
+    setRoom(s.room || '');
+    setCount(blk.length);
+    setAuto([]);
+    setProblems(null);
   };
 
   const addExternal = async () => {
@@ -468,7 +488,7 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
       <div className="bg-background rounded-lg shadow-xl w-full max-w-xl mt-10 p-5 space-y-4" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-semibold">
-            Allot: {meta.days[dialog.day]} period {dialog.period}
+            {editing ? `Edit: ${meta.days[editing.day]} from period ${editing.start}` : `Allot: ${meta.days[dialog.day]} period ${dialog.period}`}
           </h2>
           <Button size="icon" variant="ghost" onClick={onClose}><X className="w-4 h-4" /></Button>
         </div>
@@ -479,16 +499,28 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
             {dialog.existing.map((s) => (
               <div key={s._id} className="flex items-center justify-between">
                 <span>{s.title}{s.batch ? ` (${s.batch})` : ''} {s.semKey} {s.section}{(s.faculty || []).length ? ` - ${(s.faculty || []).map((f) => f.fullName).join(', ')}` : ''}</span>
+                <span className="flex gap-1">
+                <Button size="sm" variant="ghost" onClick={() => editBlock(s)}>
+                  <Pencil className="w-4 h-4 mr-1" /> Edit
+                </Button>
                 <Button size="sm" variant="ghost" onClick={() => onRemove(s.blockId)}>
                   <Trash2 className="w-4 h-4 mr-1" /> Remove block
                 </Button>
+                </span>
               </div>
             ))}
           </div>
         )}
 
         <div className="grid grid-cols-2 gap-3">
-          <div className="col-span-2">
+          {editing && (
+          <div className="rounded border border-amber-300 bg-amber-50 p-2 text-sm flex items-center justify-between">
+            <span>Editing "{title}". Change the number of periods, label, faculty or anything else below, then press Save changes.</span>
+            <Button size="sm" variant="ghost" onClick={() => { setEditing(null); setProblems(null); }}>Cancel edit</Button>
+          </div>
+        )}
+
+        <div className="col-span-2">
             <Label>Type</Label>
             <select className={selectCls} value={kind} onChange={(e) => changeKind(e.target.value)}>
               {Object.entries(KIND_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
@@ -622,9 +654,9 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={onClose}>Cancel</Button>
           {problems?.needsConfirm ? (
-            <Button disabled={busy} onClick={() => submit(true)}>Allot anyway</Button>
+            <Button disabled={busy} onClick={() => submit(true)}>{editing ? 'Save anyway' : 'Allot anyway'}</Button>
           ) : (
-            <Button disabled={busy || !title} onClick={() => submit(false)}>Allot</Button>
+            <Button disabled={busy || !title} onClick={() => submit(false)}>{editing ? 'Save changes' : 'Allot'}</Button>
           )}
         </div>
       </div>
