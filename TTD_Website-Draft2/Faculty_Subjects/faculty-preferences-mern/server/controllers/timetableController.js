@@ -1,5 +1,5 @@
 import { subjectAbbr } from '../services/subjectAbbr.js';
-import { findCourse, courseList } from '../services/timetableScheme.js';
+import { findCourse, courseList, inferCourse } from '../services/timetableScheme.js';
 import { sameName } from '../services/timetableAccess.js';
 import { myClassKeys, visibleSlots, restrictClasses } from '../services/timetableAccess.js';
 import crypto from 'crypto';
@@ -80,10 +80,12 @@ const plain = (s) => ({
 });
 
 const loadScope = async (sc) =>
-  TimetableSlot.find(sc)
-    .populate('faculty', 'fullName department phone email')
-    .populate('subject', 'name code shortName')
-    .lean();
+  (
+    await TimetableSlot.find(sc)
+      .populate('faculty', 'fullName department phone email')
+      .populate('subject', 'name code shortName')
+      .lean()
+  ).map(inferCourse); // slots allotted before the scheme catalogue get their scheme course by name/code
 
 // @route GET /api/timetable/meta
 // Teachers (non-admin) only get their own timetable and the classes they are involved in.
@@ -157,7 +159,7 @@ export const placeBlock = async (req, res, next) => {
       courseCode: course?.code,
       courseName: course?.name,
       courseAbbr: course?.abbr,
-      group: course?.group,
+      group: String(req.body.group || '').trim() || course?.group,
       faculty,
       semKey: needsClass ? semKey : undefined,
       section: needsClass ? section : undefined,
@@ -293,10 +295,22 @@ export const addExternalFaculty = async (req, res, next) => {
     const fullName = String(req.body.fullName || '').trim();
     const department = String(req.body.department || '').trim();
     if (!fullName || !department) return res.status(400).json({ success: false, message: 'Name and department are required' });
-    const existing = (await User.find({ role: 'teacher' }).select('fullName department phone email').lean()).find(
+    const existing = (await User.find({ role: 'teacher' }).select('fullName department phone email designation').lean()).find(
       (u) => sameName(u.fullName, fullName) && String(u.department || '').trim().toLowerCase() === department.toLowerCase()
     );
-    if (existing) return res.json({ success: true, data: existing, existed: true });
+    if (existing) {
+      // Adding the same person again with an email / phone fills those in (for visiting faculty only)
+      const mail = String(req.body.email || '').trim().toLowerCase();
+      const phone = String(req.body.phone || '').trim();
+      if ((mail || phone) && existing.designation === 'Visiting Faculty') {
+        if (mail && mail !== existing.email && (await User.exists({ email: mail, _id: { $ne: existing._id } }))) {
+          return res.status(409).json({ success: false, message: 'That email is already used by someone else' });
+        }
+        const upd = await User.findByIdAndUpdate(existing._id, { ...(mail ? { email: mail } : {}), ...(phone ? { phone } : {}) }, { new: true }).select('fullName department phone email').lean();
+        return res.json({ success: true, data: upd, existed: true, updated: true });
+      }
+      return res.json({ success: true, data: existing, existed: true });
+    }
     const slug = `${fullName}.${department}`.toLowerCase().replace(/[^a-z0-9]+/g, '.').replace(/^\.|\.$/g, '');
     const email = String(req.body.email || '').trim().toLowerCase() || `${slug}@external.invalid`;
     if (await User.exists({ email })) return res.status(409).json({ success: false, message: 'That email is already used by someone else' });
@@ -339,11 +353,20 @@ export const resetFacultyOrder = async (req, res, next) => {
 const loadSettings = async (sc) => {
   const saved = await TimetableSettings.findOne(sc).lean();
   if (saved) {
+    // A term that has its own settings but no signature yet uses the latest signature uploaded for any term
+    let signatures = saved.signatures || {};
+    if (!signatures.ttIncharge || !signatures.hod) {
+      const docs = await TimetableSettings.find({ $or: [{ 'signatures.ttIncharge': { $gt: '' } }, { 'signatures.hod': { $gt: '' } }] }).sort({ updatedAt: -1 }).lean();
+      signatures = {
+        ttIncharge: signatures.ttIncharge || docs.find((d) => d.signatures?.ttIncharge)?.signatures.ttIncharge || '',
+        hod: signatures.hod || docs.find((d) => d.signatures?.hod)?.signatures.hod || '',
+      };
+    }
     return {
       wef: saved.wef || '',
       coordinators: saved.coordinators?.length ? saved.coordinators : DEFAULT_COORDINATORS,
       classes: saved.classes || [],
-      signatures: saved.signatures || {},
+      signatures,
     };
   }
   // First time for this year/semester: start from the in-charges and signatures last saved

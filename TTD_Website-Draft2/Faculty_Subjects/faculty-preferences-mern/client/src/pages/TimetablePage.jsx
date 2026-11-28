@@ -395,6 +395,7 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
   const [title, setTitle] = useState('');
   const [subject, setSubject] = useState('');
   const [courseCode, setCourseCode] = useState('');
+  const [group, setGroup] = useState(''); // elective group shown in the class grid (PE-I, OE-2 ...)
   const [scheme, setScheme] = useState({ courses: [] }); // scheme courses of the chosen class (exact code and name)
   const [facultyIds, setFacultyIds] = useState(defaults.facultyId ? [defaults.facultyId] : []);
   const [semKey, setSemKey] = useState(defaults.semKey);
@@ -421,11 +422,13 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
     api.get('/timetable/scheme', { params: { semKey } }).then((r) => setScheme(r.data.data || { courses: [] })).catch(() => setScheme({ courses: [] }));
   }, [semKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const courseTypes = { theory: ['core'], elective: ['pe', 'oe'], lab: ['lab', 'project'], project: ['project', 'lab'] }[kind] || [];
-  const courseChoices = scheme.courses.filter((c) => courseTypes.includes(c.type));
+  const groupNames = Object.keys(scheme.groups || {});
+  const courseChoices = scheme.courses.filter((c) => courseTypes.includes(c.type) && (kind !== 'elective' || !group || c.group === group));
   const useScheme = scheme.courses.length > 0 && courseTypes.length > 0;
   const pickCourse = (code) => {
     setCourseCode(code);
     const c = scheme.courses.find((x) => x.code === code);
+    if (c?.group && (kind === 'elective' || kind === 'lab')) setGroup(c.group);
     if (!c) { setTitle(''); setSubject(''); return; }
     setTitle(c.shortName || c.abbr);
     setSubject(c.subjectId || '');
@@ -458,6 +461,7 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
       setSubject('');
       setCourseCode('');
     }
+    if (k !== 'elective' && k !== 'lab') setGroup('');
   };
 
   const pickSubject = (id) => {
@@ -484,6 +488,7 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
         title,
         subject: subject || undefined,
         courseCode: courseCode || undefined,
+        group: kind === 'elective' || kind === 'lab' ? group || undefined : undefined,
         faculty: facultyIds,
         semKey: needsClass ? semKey : undefined,
         section: needsClass ? section : undefined,
@@ -509,6 +514,7 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
     setTitle(s.title);
     setSubject(s.subject?._id || '');
     setCourseCode(s.courseCode || '');
+    setGroup(s.group || '');
     setFacultyIds((s.faculty || []).map((f) => f._id || f));
     setSemKey(s.semKey || defaults.semKey);
     setSection(s.section || defaults.section);
@@ -524,7 +530,7 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
       const r = await api.post('/timetable/external-faculty', ext);
       await onFacultyAdded();
       setFacultyIds((cur) => (cur.includes(r.data.data._id) ? cur : [...cur, r.data.data._id]));
-      toast.success(r.data.existed ? 'Already in the list - ticked' : 'Faculty added and ticked');
+      toast.success(r.data.updated ? 'Email / phone updated - ticked' : r.data.existed ? 'Already in the list - ticked' : 'Faculty added and ticked');
       setExt(null);
     } catch (err) {
       toast.error(err.response?.data?.message || 'Could not add faculty');
@@ -599,6 +605,15 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
                 </select>
               </div>
             </>
+          )}
+
+          {kind === 'elective' && (
+            <div className="col-span-2">
+              <Label>Elective group (shown in the class timetable grid)</Label>
+              <Input list="tt-groups" value={group} onChange={(e) => setGroup(e.target.value)} placeholder="PE-I, PE-2, OE-3 ..." />
+              <datalist id="tt-groups">{groupNames.map((g) => <option key={g} value={g} />)}</datalist>
+              <p className="text-xs text-muted-foreground mt-1">The grid shows only this group name; the class table below lists every subject of the group with its faculty. Use the same group for all options in this period.</p>
+            </div>
           )}
 
           {useScheme && (
@@ -681,17 +696,18 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
               ))}
             </div>
             {ext ? (
-              <div className="mt-2 rounded border p-2 grid grid-cols-3 gap-2 items-end">
+              <div className="mt-2 rounded border p-2 grid grid-cols-2 gap-2 items-end">
                 <div><Label>Name</Label><Input value={ext.fullName} onChange={(e) => setExt({ ...ext, fullName: e.target.value })} placeholder="Dr. A. Kumar" /></div>
                 <div><Label>Department</Label><Input value={ext.department} onChange={(e) => setExt({ ...ext, department: e.target.value })} placeholder="Mathematics" /></div>
+                <div><Label>Email (printed in the timetable)</Label><Input type="email" value={ext.email || ''} onChange={(e) => setExt({ ...ext, email: e.target.value })} placeholder="name@college.edu" /></div>
                 <div><Label>Phone (optional)</Label><Input value={ext.phone} onChange={(e) => setExt({ ...ext, phone: e.target.value })} /></div>
-                <div className="col-span-3 flex gap-2">
+                <div className="col-span-2 flex gap-2">
                   <Button size="sm" onClick={addExternal} disabled={!ext.fullName.trim() || !ext.department.trim()}>Add and tick</Button>
                   <Button size="sm" variant="ghost" onClick={() => setExt(null)}>Cancel</Button>
                 </div>
               </div>
             ) : (
-              <Button size="sm" variant="outline" className="mt-2" onClick={() => setExt({ fullName: '', department: '', phone: '' })}>
+              <Button size="sm" variant="outline" className="mt-2" onClick={() => setExt({ fullName: '', department: '', phone: '', email: '' })}>
                 + Faculty not in the list (other department)
               </Button>
             )}

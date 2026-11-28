@@ -152,7 +152,7 @@ function drawExcel(wb, sh) {
     ws.getRow(rr).height = dayH;
     const dc = ws.getCell(rr, 1);
     dc.value = FULL_DAY[row.day] || row.day;
-    style(dc, { bold: true, size: 11.5, align: 'left' });
+    style(dc, { bold: true, size: 10.5, align: 'left', wrap: false });
     dc.fill = HEAD_FILL;
     row.cells.forEach((cell) => {
       const c0 = PERIOD_COL[cell.p];
@@ -352,7 +352,7 @@ function pdfPage(doc, sh) {
     let size = (opts.size || 10) * k;
     doc.fillColor('#000').font(opts.bold ? F.b : F.r).fontSize(size);
     if (!lines.includes('\n') && !opts.wrap) {
-      while (size > 5 && doc.widthOfString(lines) > w - 6) {
+      while (size > 5 && doc.widthOfString(lines) > w - 10) {
         size -= 0.5;
         doc.fontSize(size);
       }
