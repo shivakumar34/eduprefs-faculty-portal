@@ -389,10 +389,18 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
   const hasTheory = (s) => !(s.theoryHours > 0) ? !(s.labHours > 0) : true;
   const hasLab = (s) => !(s.labHours > 0) ? !(s.theoryHours > 0) : true;
   const chosen = subjects.find((x) => x._id === subject);
-  const subjectChoices = subjects.filter((s) => (kind === 'lab' ? hasLab(s) : kind === 'theory' ? hasTheory(s) : true));
+  const semNo = { I: 1, II: 2, III: 3, IV: 4, V: 5, VI: 6, VII: 7, VIII: 8 }[semKey];
+  const peForSem = subjects.filter((s) => s.professionalElective && (!semNo || !s.semesterNumber || s.semesterNumber === semNo));
+  const subjectChoices =
+    kind === 'elective'
+      ? peForSem.length ? peForSem : subjects // professional electives of this semester first; everything if none are marked
+      : subjects.filter((s) => (kind === 'lab' ? hasLab(s) : kind === 'theory' ? hasTheory(s) : true));
 
   const changeKind = (k) => {
     setKind(k);
+    // An elective slot is the same for every section; the subjects differ, so default to all sections.
+    if (k === 'elective') setSection('ALL');
+    else if (kind === 'elective') setSection(defaults.section);
     if (['theory', 'lab'].includes(k) && ['theory', 'lab'].includes(kind) && chosen) {
       setTitle(labelFor(chosen, k)); // same subject, other part
     } else {
@@ -470,7 +478,7 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
             <div className="font-medium">Already in this slot</div>
             {dialog.existing.map((s) => (
               <div key={s._id} className="flex items-center justify-between">
-                <span>{s.title}{s.batch ? ` (${s.batch})` : ''} {s.semKey} {s.section}</span>
+                <span>{s.title}{s.batch ? ` (${s.batch})` : ''} {s.semKey} {s.section}{(s.faculty || []).length ? ` - ${(s.faculty || []).map((f) => f.fullName).join(', ')}` : ''}</span>
                 <Button size="sm" variant="ghost" onClick={() => onRemove(s.blockId)}>
                   <Trash2 className="w-4 h-4 mr-1" /> Remove block
                 </Button>
@@ -515,7 +523,7 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
               <Label>Subject</Label>
               <select className={selectCls} value={subject} onChange={(e) => pickSubject(e.target.value)}>
                 <option value="">-- choose --</option>
-                {subjectChoices.map((s) => <option key={s._id} value={s._id}>{s.code} - {s.name}</option>)}
+                {subjectChoices.map((s) => <option key={s._id} value={s._id}>{s.code} - {s.name}{kind === 'elective' && s.peGroupName ? ` (${s.peGroupName})` : ''}</option>)}
               </select>
               {chosen && (chosen.theoryHours > 0 || chosen.labHours > 0) && (
                 <p className="text-xs text-muted-foreground mt-1">
