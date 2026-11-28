@@ -37,7 +37,17 @@ const selectCls =
 const initialsOf = (name = '') => name.replace(/^(Dr|Mr|Mrs|Ms)\.?\s*/i, '').trim();
 
 // Pure grid: rows = days, columns = periods, with the lunch break after the 3rd period.
-function Grid({ meta, slots, onCellClick, showClass }) {
+const labelOf = (s, abbrById) => {
+  const sub = s.subject;
+  const abbr = sub && (sub.shortName || abbrById[sub._id]);
+  if (!abbr || !['theory', 'lab', 'elective', 'project'].includes(s.kind)) return s.title;
+  const t = String(s.title || '').trim().toLowerCase();
+  const name = String(sub.name || '').trim().toLowerCase();
+  const full = s.kind === 'lab' && !/\blab\b/i.test(abbr) ? `${abbr} LAB` : abbr;
+  return t === name || t === `${name} lab` || t === full.toLowerCase() ? full : s.title;
+};
+
+function Grid({ meta, slots, onCellClick, showClass, abbrById = {} }) {
   const cell = (d, p) => slots.filter((s) => s.day === d && s.period === p);
   const cols = [];
   meta.periods.forEach((per) => {
@@ -84,7 +94,7 @@ function Grid({ meta, slots, onCellClick, showClass }) {
                     {cell(d, c.n).map((s) => (
                       <div key={s._id} className={`rounded border px-1.5 py-1 mb-1 ${KIND_COLOR[s.kind] || ''}`}>
                         <div className="font-semibold leading-tight">
-                          {s.title}
+                          {labelOf(s, abbrById)}
                           {s.batch ? ` (${s.batch})` : ''}
                         </div>
                         {showClass && s.semKey && (
@@ -170,6 +180,12 @@ export default function TimetablePage() {
   useEffect(() => {
     if (user && !facultyId) setFacultyId(user._id || user.id || '');
   }, [user, facultyId]);
+
+  // The logged-in admin is usually not a teaching faculty. The picker then showed the first name while the grid
+  // and downloads used the admin's own (empty) timetable, so select a real faculty from the list instead.
+  useEffect(() => {
+    if (isAdmin && faculty.length && !faculty.some((f) => f._id === facultyId)) setFacultyId(faculty[0]._id);
+  }, [isAdmin, faculty, facultyId]);
 
   useEffect(() => {
     if (view === 'faculty' && facultyId) {
@@ -311,6 +327,7 @@ export default function TimetablePage() {
             <Grid
               meta={meta}
               slots={visible}
+              abbrById={Object.fromEntries(subjects.map((x) => [x._id, x.shortName || x.abbr]))}
               showClass={view !== 'class'}
               onCellClick={isAdmin ? (day, period, existing) => setDialog({ day, period, existing }) : null}
             />
