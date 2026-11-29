@@ -11,3 +11,27 @@ export const DEFAULT_COORDINATORS = [
   { role: 'Time Table Coordinators', name: 'Mr. N. Shiva Kumar', email: 'shivakumarn_it@cbit.ac.in', phone: '8008832804' },
   { role: '', name: 'Dr. B. Harish Goud', email: 'harishgoudb_it@cbit.ac.in', phone: '9492863506' },
 ];
+
+// Fixed classrooms for the even semester (theory). Used until a room is typed in the class settings.
+export const DEFAULT_CLASS_ROOMS = {
+  Even: {
+    'IV|IT-1': 'L301', 'IV|IT-2': 'L303', 'IV|IT-3': 'L303',
+    'VI|IT-1': 'L305', 'VI|IT-2': 'L306', 'VI|IT-3': 'L307',
+    'VIII|IT-1': 'L308', 'VIII|IT-2': 'L309', 'VIII|IT-3': 'TENTATIVE',
+    'M.Tech II|AI&ROB': 'L401', 'M.Tech IV|AI&ROB': 'L401',
+  },
+  Odd: {},
+};
+
+// settings.classes with the default room filled in wherever none was saved
+export function withDefaultRooms(classes = [], semType) {
+  const defaults = DEFAULT_CLASS_ROOMS[semType] || {};
+  const out = classes.map((c) => ({ ...c }));
+  for (const [key, room] of Object.entries(defaults)) {
+    const [semKey, section] = key.split('|');
+    const hit = out.find((c) => c.semKey === semKey && c.section === section);
+    if (!hit) out.push({ semKey, section, room });
+    else if (!hit.room) hit.room = room;
+  }
+  return out;
+}

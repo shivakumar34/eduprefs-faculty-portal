@@ -713,7 +713,23 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
             </div>
           )}
 
-          {kind !== 'activity' && (
+          {['theory', 'elective', 'project'].includes(kind) && (
+            <div>
+              <Label>{kind === 'elective' ? 'Classroom for this subject' : 'Classroom'}</Label>
+              <Input
+                list="tt-classrooms"
+                value={room}
+                onChange={(e) => setRoom(e.target.value)}
+                placeholder={kind === 'elective' ? 'e.g. L310' : meta.classRooms?.[`${semKey}|${section}`] ? `Class room ${meta.classRooms[`${semKey}|${section}`]}` : 'Class room'}
+              />
+              <datalist id="tt-classrooms">{[...new Set(Object.values(meta.classRooms || {}))].map((r) => <option key={r} value={r} />)}</datalist>
+              <p className="text-xs text-muted-foreground mt-1">
+                {kind === 'elective' ? 'Each elective option can have its own room.' : 'Leave empty to use the class room; type one only if this period is held elsewhere.'}
+              </p>
+            </div>
+          )}
+
+          {kind !== 'activity' && !['theory', 'elective', 'project'].includes(kind) && (
             <div>
               <Label>{kind === 'lab' ? 'Lab room' : 'Room (optional)'}</Label>
               <select className={selectCls} value={room} onChange={(e) => setRoom(e.target.value)}>
