@@ -114,3 +114,15 @@ test('all lab rooms come out as one Word document', async () => {
   assert.equal(buf.slice(0, 2).toString(), 'PK');
   assert.ok(buf.length > 4000);
 });
+
+test('a mentoring hour shows in the class timetable and in the mentor\'s individual timetable', async () => {
+  const slot = { day: 4, period: 6, kind: 'mentoring', title: 'MENTORING', semKey: 'III', section: 'IT-1', blockId: 'mm', faculty: [f1] };
+  const text = async (o) => {
+    const wb = await load(await buildTimetableWorkbook({ meta, slots: [slot], faculty: [f1], ...o }));
+    const out = [];
+    wb.worksheets[0].eachRow((r) => out.push(r.values.map(String).join('|')));
+    return out.join('\n');
+  };
+  assert.match(await text({ type: 'class', semKey: 'III', section: 'IT-1', settings: {} }), /MENTORING/);
+  assert.match(await text({ type: 'faculty', id: 'f1', settings: {} }), /MENTORING III SEM IT-1/);
+});
