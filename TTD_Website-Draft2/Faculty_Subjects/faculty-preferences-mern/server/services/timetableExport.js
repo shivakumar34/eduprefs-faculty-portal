@@ -61,9 +61,9 @@ function tableHeights(rows, widths) {
   return h;
 }
 
-function drawExcel(wb, sh) {
+function drawExcel(wb, sh, ctx = {}) {
   const widths = colWidthsFor(sh.orientation);
-  const ws = wb.addWorksheet(sh.name);
+  const ws = ctx.ws || wb.addWorksheet(sh.name);
   const landscape = sh.orientation === 'landscape';
 
   ws.pageSetup = {
@@ -80,7 +80,7 @@ function drawExcel(wb, sh) {
   // ---- decide row heights so the sheet fills the page ----
   const page = PAGE[sh.orientation] || PAGE.portrait;
   const availW = page.w - (MARGIN_IN.left + MARGIN_IN.right) * 72;
-  const availH = page.h - (MARGIN_IN.top + MARGIN_IN.bottom) * 72;
+  const availH = ctx.availH || page.h - (MARGIN_IN.top + MARGIN_IN.bottom) * 72;
   const sheetW = widths.reduce((a, w) => a + unitPts(w), 0);
   const scale = Math.min(1, availW / sheetW);
 
@@ -105,7 +105,7 @@ function drawExcel(wb, sh) {
   };
 
   // ---- titles ----
-  let r = 1;
+  let r = ctx.row || 1;
   const titleStyle = [{ color: BLUE }, { color: RED, italic: true }, { color: BLUE }];
   sh.titles.forEach((t, i) => {
     ws.mergeCells(r, 1, r, NCOL);
@@ -272,13 +272,24 @@ function drawExcel(wb, sh) {
   };
   place(sig.left, 0.1);
   place(sig.right, 6.0);
+  return labelRow + 2;
 }
 
 export async function buildTimetableWorkbook(opts) {
   const sheets = buildSheets(opts);
   const wb = new ExcelJS.Workbook();
   wb.creator = 'CBIT IT Timetable';
-  sheets.forEach((sh) => drawExcel(wb, sh));
+  // Individual timetables of all faculty: two to a page (one above the other)
+  if (opts.type === 'faculty' && sheets.length > 1) {
+    const half = (PAGE.portrait.h - (MARGIN_IN.top + MARGIN_IN.bottom) * 72) / 2 - 6;
+    for (let i = 0; i < sheets.length; i += 2) {
+      const a = { ...sheets[i], orientation: 'portrait' };
+      const b = sheets[i + 1] && { ...sheets[i + 1], orientation: 'portrait' };
+      const ws = wb.addWorksheet(`${i / 2 + 1}. ${a.name}${b ? ' & ' + b.name : ''}`.slice(0, 31).replace(/[\\/*?:[\]]/g, ''));
+      const next = drawExcel(wb, a, { ws, availH: half });
+      if (b) drawExcel(wb, b, { ws, row: next + 1, availH: half });
+    }
+  } else sheets.forEach((sh) => drawExcel(wb, sh));
   if (!wb.worksheets.length) wb.addWorksheet('No data');
   return wb.xlsx.writeBuffer();
 }
@@ -288,12 +299,12 @@ export async function buildTimetableWorkbook(opts) {
 // content is too long to fit, everything is scaled down together.
 const F = { r: 'Times-Roman', b: 'Times-Bold', i: 'Times-Italic', bi: 'Times-BoldItalic' };
 
-function pdfPage(doc, sh) {
+function pdfPage(doc, sh, ctx = {}) {
   const widths = colWidthsFor(sh.orientation);
   const landscape = sh.orientation === 'landscape';
-  doc.addPage({ size: 'A4', layout: sh.orientation, margin: 24 });
+  if (!ctx.keep) doc.addPage({ size: 'A4', layout: sh.orientation, margin: { top: 24, left: 24, right: 24, bottom: 0 } });
   const pageW = doc.page.width - 48;
-  const pageH = doc.page.height - 48;
+  const pageH = ctx.h || doc.page.height - 48 - 4;
   const totalUnits = widths.reduce((a, b) => a + b, 0);
   const colX = [0];
   widths.forEach((w) => colX.push(colX[colX.length - 1] + (w / totalUnits) * pageW));
@@ -339,7 +350,7 @@ function pdfPage(doc, sh) {
       (a, t) => a + (t.band ? 16 * k : 0) + 16 * k + rowHeights(t.rows, k).reduce((x, y) => x + y, 0) + 8 * k,
       0
     );
-    return 17 * sh.titles.length * k + (sh.details || []).length * 15 * k + 20 * k + 2 * 16 * k + 10 * k + tables + (SIGN_H + 30) * k + 4;
+    return 17 * sh.titles.length * k + (sh.details || []).length * 15 * k + 20 * k + 14 + 2 * 16 * k + 10 * k + tables + (SIGN_H + 42) * k + 4;
   };
   const minDay = 30;
   let k = 1;
@@ -349,7 +360,7 @@ function pdfPage(doc, sh) {
   const hh = 16 * k;
 
   const colorOf = { blue: '#000099', red: '#C00000', black: '#000' };
-  let y = 24;
+  let y = ctx.top ?? 24;
   const titleFont = [F.b, F.bi, F.b];
   const titleColor = [colorOf.blue, colorOf.red, colorOf.blue];
   const hex = (c) => '#' + String(c).slice(-6);
@@ -463,7 +474,14 @@ export function buildTimetablePdf(opts) {
     doc.addPage({ size: 'A4' });
     doc.text('No timetable data.');
   }
-  sheets.forEach((sh) => pdfPage(doc, sh));
+  if (opts.type === 'faculty' && sheets.length > 1) {
+    // two individual timetables per A4 page
+    const h = (842 - 48) / 2 - 8;
+    for (let i = 0; i < sheets.length; i += 2) {
+      pdfPage(doc, { ...sheets[i], orientation: 'portrait' }, { h });
+      if (sheets[i + 1]) pdfPage(doc, { ...sheets[i + 1], orientation: 'portrait' }, { keep: true, top: 24 + h + 12, h });
+    }
+  } else sheets.forEach((sh) => pdfPage(doc, sh));
   doc.end();
   return done;
 }
