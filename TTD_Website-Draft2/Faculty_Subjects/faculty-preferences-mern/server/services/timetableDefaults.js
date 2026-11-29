@@ -15,7 +15,7 @@ export const DEFAULT_COORDINATORS = [
 // Fixed classrooms for the even semester (theory). Used until a room is typed in the class settings.
 export const DEFAULT_CLASS_ROOMS = {
   Even: {
-    'IV|IT-1': 'L301', 'IV|IT-2': 'L303', 'IV|IT-3': 'L303',
+    'IV|IT-1': 'L301', 'IV|IT-2': 'L302', 'IV|IT-3': 'L303',
     'VI|IT-1': 'L305', 'VI|IT-2': 'L306', 'VI|IT-3': 'L307',
     'VIII|IT-1': 'L308', 'VIII|IT-2': 'L309', 'VIII|IT-3': 'TENTATIVE',
     'M.Tech II|AI&ROB': 'L401', 'M.Tech IV|AI&ROB': 'L401',
