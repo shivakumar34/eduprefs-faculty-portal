@@ -19,7 +19,7 @@ const KIND_LABEL = {
   activity: 'Activity (library, sports...)',
   external: 'Other dept / First Year (blocked)',
   blocked: 'Blocked',
-  mentoring: 'Mentoring hour (counts in Mentor load)',
+  mentoring: 'Mentoring hour (class + mentor)',
 };
 
 const KIND_COLOR = {
@@ -427,7 +427,7 @@ function WorkloadCard({ w, facultyId, params, isAdmin, onSaved }) {
     <Card className="mt-4">
       <CardHeader>
         <CardTitle className="text-base">Work load (printed in the individual timetable)</CardTitle>
-        <CardDescription>Theory, practical and mentoring hours are counted from the timetable. Add Mentoring hours with Type = Mentoring hour.</CardDescription>
+        <CardDescription>Theory, practical and mentoring hours are counted from the timetable. Add a Mentoring hour from the class timetable (Type = Mentoring hour, tick the mentor).</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
         <div className="flex gap-2 flex-wrap">
@@ -464,8 +464,8 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
   const [busy, setBusy] = useState(false);
 
   const sections = ['ALL', ...(meta.classes.find((c) => c.semKey === semKey)?.sections || [])];
-  const needsClass = ['theory', 'lab', 'project', 'elective', 'activity'].includes(kind);
-  const isBlock = kind === 'external' || kind === 'blocked' || kind === 'mentoring';
+  const needsClass = ['theory', 'lab', 'project', 'elective', 'activity', 'mentoring'].includes(kind);
+  const isBlock = kind === 'external' || kind === 'blocked';
 
   // Faculty already allotted to each subject in the EduPrefs allocation (suggestions only; any faculty can still be ticked)
   const [allotted, setAllotted] = useState({});

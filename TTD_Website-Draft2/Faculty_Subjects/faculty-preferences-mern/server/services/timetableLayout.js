@@ -83,7 +83,7 @@ const mailCell = (text, span = 2) => ({ text, span, link: true });
 function subjectTable(mine, semKey) {
   const courses = new Map();
   for (const s of mine) {
-    if (['activity', 'external', 'blocked'].includes(s.kind)) continue;
+    if (['activity', 'external', 'blocked', 'mentoring'].includes(s.kind)) continue;
     const scheme = s.courseCode ? findCourse(semKey, s.courseCode) : null;
     const key = s.courseCode || `legacy|${s.subject?._id || s.title}|${s.kind === 'lab' ? 'L' : 'T'}`;
     if (!courses.has(key)) {
