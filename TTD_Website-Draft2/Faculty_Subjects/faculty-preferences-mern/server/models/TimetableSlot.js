@@ -9,7 +9,7 @@ const timetableSlotSchema = new mongoose.Schema(
     period: { type: Number, min: 1, max: 6, required: true },
     kind: {
       type: String,
-      enum: ['theory', 'lab', 'project', 'elective', 'activity', 'external', 'blocked'],
+      enum: ['theory', 'lab', 'project', 'elective', 'activity', 'external', 'blocked', 'mentoring'],
       required: true,
     },
     // Label shown in the grid, e.g. "DAA", "JP LAB", "LIBRARY", "Other dept (First Year)"

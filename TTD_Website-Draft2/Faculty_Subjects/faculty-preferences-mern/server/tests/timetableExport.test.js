@@ -86,3 +86,16 @@ test('a lab of a combined subject is named "<subject> Lab" in the class subject 
   assert.deepEqual(names, ['# Core Subjects', 'Java Programming (JP)', '# Practicals', 'Java Programming Lab (JP LAB)']);
   assert.equal(sheets[0].rows[0].cells.find((c) => c.p === 1).text, 'JP');
 });
+
+test('individual timetable prints theory, practical, projects, mentor, others and total', async () => {
+  const m = (p, kind, title) => ({ day: 0, period: p, kind, title, semKey: 'III', section: 'IT-1', blockId: `b${p}`, faculty: [f1] });
+  const mentor = { day: 4, period: 2, kind: 'mentoring', title: 'B.E MENTORING', blockId: 'm1', faculty: [f1] };
+  const settings = { workload: [{ faculty: 'f1', projects: 4, others: 5 }] };
+  const wb = await load(await buildTimetableWorkbook({ type: 'faculty', meta, slots: [m(1, 'theory', 'JP'), m(2, 'lab', 'JP LAB'), m(3, 'lab', 'JP LAB'), mentor], faculty: [f1], id: 'f1', settings }));
+  const rows = [];
+  wb.worksheets[0].eachRow((r) => rows.push(r.values.map((v) => (v && v.richText ? '' : v))));
+  const head = rows.find((r) => r.includes('Mentor:'));
+  assert.ok(head && head.includes('Others:') && head.includes('Total:'));
+  const vals = rows[rows.indexOf(head) + 1];
+  assert.deepEqual([vals[2], vals[3], vals[4], vals[6], vals[7], vals[8]].map(String), ['1', '2', '4', '1', '5', '13']);
+});

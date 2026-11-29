@@ -1,4 +1,5 @@
 import { subjectAbbr } from '../services/subjectAbbr.js';
+import { workloadOf } from '../services/timetableLayout.js';
 import { findCourse, courseList, inferCourse } from '../services/timetableScheme.js';
 import { sameName } from '../services/timetableAccess.js';
 import { myClassKeys, visibleSlots, restrictClasses } from '../services/timetableAccess.js';
@@ -42,6 +43,7 @@ const META = {
   maxPeriodsPerDay: MAX_PERIODS_PER_DAY,
   batches: ['B1', 'B2', 'B3'],
   labRooms: ['IT-LAB-1 (L-103)', 'IT-LAB-2 (L-104)', 'IT-LAB-3 (L-106)', 'IT-LAB-4 (L-107)', 'IT-LAB-5 (L-108)', 'IT-LAB-6 (L-404)', 'IT-LAB-7', 'IT-LAB-8 (L-403)'],
+  mentoringTitles: ['MENTORING', 'B.E MENTORING', 'M.TECH MENTORING'],
   activityTitles: ['LIBRARY', 'SPORTS', 'MENTORING', 'CLUB ACTIVITY', 'PLACEMENT ACTIVITY', 'PROGRAMMING ACTIVITY', 'PROJECT SEMINARS'],
 };
 
@@ -144,7 +146,7 @@ export const placeBlock = async (req, res, next) => {
     if (needsClass && (!semKey || !section)) {
       return res.status(400).json({ success: false, message: 'Choose the semester and section' });
     }
-    if (['external', 'blocked'].includes(kind) && faculty.length === 0) {
+    if (['external', 'blocked', 'mentoring'].includes(kind) && faculty.length === 0) {
       return res.status(400).json({ success: false, message: 'Choose the faculty member whose slot is blocked' });
     }
 
@@ -201,10 +203,13 @@ export const deleteBlock = async (req, res, next) => {
 export const facultyAvailability = async (req, res, next) => {
   try {
     if (isTeacher(req) && String(req.user._id) !== req.params.id) return deny(res);
-    const entries = (await TimetableSlot.find(scope(req.query)).lean()).map(plain);
+    const sc = scope(req.query);
+    const entries = (await TimetableSlot.find(sc).lean()).map(plain);
+    const settings = await loadSettings(sc);
     res.json({
       success: true,
       data: {
+        workload: workloadOf(entries, { _id: req.params.id }, settings),
         loadByDay: facultyLoadByDay(entries, req.params.id),
         free: freeSlotsForFaculty(entries, req.params.id),
       },
@@ -367,6 +372,7 @@ const loadSettings = async (sc) => {
       coordinators: saved.coordinators?.length ? saved.coordinators : DEFAULT_COORDINATORS,
       classes: saved.classes || [],
       signatures,
+      workload: saved.workload || [],
     };
   }
   // First time for this year/semester: start from the in-charges and signatures last saved
@@ -376,6 +382,7 @@ const loadSettings = async (sc) => {
     wef: '',
     coordinators: previous?.coordinators?.length ? previous.coordinators : DEFAULT_COORDINATORS,
     classes: [],
+    workload: [],
     signatures: previous?.signatures || {},
   };
 };
@@ -400,7 +407,7 @@ export const getSettings = async (req, res, next) => {
 export const saveSettings = async (req, res, next) => {
   try {
     const sc = scope(req.body);
-    const { wef, coordinators, classes, signatures } = req.body;
+    const { wef, coordinators, classes, signatures, workloadEntry } = req.body;
     const set = {};
     if (wef !== undefined) set.wef = wef || '';
     if (coordinators !== undefined) set.coordinators = coordinators || [];
@@ -415,6 +422,13 @@ export const saveSettings = async (req, res, next) => {
         clean[k] = v;
       }
       set.signatures = clean;
+    }
+    if (workloadEntry?.faculty) {
+      // one faculty member's hand-entered project / admin hours; blank clears the value
+      const cur = (await TimetableSettings.findOne(sc).select('workload').lean())?.workload || [];
+      const num = (v) => (v === '' || v == null || Number.isNaN(Number(v)) ? undefined : Math.max(0, Number(v)));
+      const entry = { faculty: workloadEntry.faculty, projects: num(workloadEntry.projects), others: num(workloadEntry.others) };
+      set.workload = [...cur.filter((w) => String(w.faculty) !== String(workloadEntry.faculty)), entry];
     }
     const doc = await TimetableSettings.findOneAndUpdate(sc, { $set: set }, { upsert: true, new: true, setDefaultsOnInsert: true }).lean();
     res.json({ success: true, data: doc });
