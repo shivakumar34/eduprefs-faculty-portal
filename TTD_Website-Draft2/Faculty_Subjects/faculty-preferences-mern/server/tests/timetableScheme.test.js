@@ -29,3 +29,13 @@ test('elective slots show only their group in the grid', () => {
   assert.equal(classLabel({ kind: 'elective', group: 'PE-2', semKey: 'M.Tech II', title: 'RL' }), 'PE-2');
   assert.equal(classLabel({ kind: 'lab', group: 'PE-4', semKey: 'M.Tech II', title: 'QC LAB' }), 'PE-4 LAB');
 });
+
+import { withDefaultRooms } from '../services/timetableDefaults.js';
+test('even-semester classrooms are filled in unless a room was saved', () => {
+  const r = withDefaultRooms([{ semKey: 'IV', section: 'IT-1', room: 'L399' }, { semKey: 'VI', section: 'IT-1' }], 'Even');
+  const room = (k, s) => r.find((c) => c.semKey === k && c.section === s).room;
+  assert.equal(room('IV', 'IT-1'), 'L399');
+  assert.equal(room('VI', 'IT-1'), 'L305');
+  assert.equal(room('M.Tech IV', 'AI&ROB'), 'L401');
+  assert.equal(withDefaultRooms([], 'Odd').length, 0);
+});

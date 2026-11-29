@@ -7,7 +7,7 @@ import crypto from 'crypto';
 import TimetableSlot from '../models/TimetableSlot.js';
 import User from '../models/User.js';
 import TimetableSettings from '../models/TimetableSettings.js';
-import { DEFAULT_COORDINATORS } from '../services/timetableDefaults.js';
+import { DEFAULT_COORDINATORS, withDefaultRooms } from '../services/timetableDefaults.js';
 import { buildTimetableWorkbook, buildTimetablePdf } from '../services/timetableExport.js';
 import Subject from '../models/Subject.js';
 import Allocation from '../models/Allocation.js';
@@ -107,6 +107,7 @@ export const getMeta = async (req, res, next) => {
       if (last) { q.academicYear = last.academicYear; q.semType = last.semType; }
     }
     const meta = buildMeta(q);
+    meta.classRooms = Object.fromEntries((await loadSettings(scope(q))).classes.filter((c) => c.room).map((c) => [`${c.semKey}|${c.section}`, c.room]));
     if (isTeacher(req)) meta.classes = restrictClasses(meta.classes, await teacherKeys(req, scope(q)));
     res.json({ success: true, data: meta });
   } catch (e) {
@@ -370,7 +371,7 @@ const loadSettings = async (sc) => {
     return {
       wef: saved.wef || '',
       coordinators: saved.coordinators?.length ? saved.coordinators : DEFAULT_COORDINATORS,
-      classes: saved.classes || [],
+      classes: withDefaultRooms(saved.classes || [], sc.semType),
       signatures,
       workload: saved.workload || [],
     };
@@ -381,7 +382,7 @@ const loadSettings = async (sc) => {
   return {
     wef: '',
     coordinators: previous?.coordinators?.length ? previous.coordinators : DEFAULT_COORDINATORS,
-    classes: [],
+    classes: withDefaultRooms([], sc.semType),
     workload: [],
     signatures: previous?.signatures || {},
   };
