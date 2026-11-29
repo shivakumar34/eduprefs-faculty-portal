@@ -39,7 +39,15 @@ test('faculty workbook counts workload', async () => {
 
 test('room workbook only includes that room', async () => {
   const wb = await load(await buildTimetableWorkbook({ type: 'room', meta, slots, room: 'IT-LAB-1 (L-103)' }));
-  assert.match(String(wb.worksheets[0].getCell('B8').value), /JP LAB/);
+  const ws = wb.worksheets[0];
+  const vals = [];
+  ws.eachRow((r) => vals.push(r.values.map(String).join('|')));
+  const all = vals.join('\n');
+  assert.match(all, /JP LAB III SEM IT-1-B1/);          // grid: abbreviation, class and batch only
+  assert.ok(!/JP LAB III SEM IT-1-B1\s*\nDr\./.test(all));    // faculty are listed below, not in the grid
+  assert.match(all, /Sub\. Code/);
+  assert.match(all, /Dr\. V\. Prashanthi/);
+  assert.match(all, /Name of the Lab In-charge/);
 });
 
 test('a lab spanning three periods is one merged cell; a different batch breaks the merge', async () => {
@@ -98,4 +106,11 @@ test('individual timetable prints theory, practical, projects, mentor, others an
   assert.ok(head && head.includes('Others:') && head.includes('Total:'));
   const vals = rows[rows.indexOf(head) + 1];
   assert.deepEqual([vals[2], vals[3], vals[4], vals[6], vals[7], vals[8]].map(String), ['1', '2', '4', '1', '5', '13']);
+});
+
+import { buildTimetableDocx } from '../services/timetableDocx.js';
+test('all lab rooms come out as one Word document', async () => {
+  const buf = await buildTimetableDocx({ type: 'room', meta, slots, faculty: [f1], all: true, settings: {} });
+  assert.equal(buf.slice(0, 2).toString(), 'PK');
+  assert.ok(buf.length > 4000);
 });

@@ -13,6 +13,7 @@ const settingsSchema = new mongoose.Schema(
     signatures: { ttIncharge: { type: String, default: '' }, hod: { type: String, default: '' } },
     // Hours added by hand for the individual timetables: project hours and admin / other load per faculty
     workload: [{ faculty: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, projects: Number, others: Number }],
+    labs: [{ room: String, incharge: person, staff: person }], // staff.role = Lab Programmer / Computer Operator ...
     coordinators: [person],
     classes: [
       {
