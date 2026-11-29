@@ -187,8 +187,11 @@ export function workloadOf(slots, f, settings = {}) {
   const mine = slots.filter((s) => (s.faculty || []).some((x) => idOf(x) === idOf(f)));
   const count = (kinds) => mine.filter((s) => kinds.includes(s.kind)).length;
   const manual = (settings.workload || []).find((w) => String(w.faculty) === idOf(f)) || {};
-  const theory = count(['theory', 'elective']);
-  const practical = count(['lab']);
+  // periods taught for another department / first year (kind external) count as theory, or practical when the label has LAB
+  const ext = mine.filter((s) => s.kind === 'external');
+  const extLab = ext.filter((s) => /\blab\b/i.test(s.title || '')).length;
+  const theory = count(['theory', 'elective']) + ext.length - extLab;
+  const practical = count(['lab']) + extLab;
   const projects = manual.projects != null && manual.projects !== '' ? Number(manual.projects) : count(['project']);
   const mentor = count(['mentoring']);
   const others = Number(manual.others) || 0;
