@@ -37,7 +37,7 @@ function gridRows(meta, slots, textFor) {
       return {
         p: p.n,
         key: [...byBlock.keys()].sort().join('|'),
-        text: [...new Set(blocks.map(textFor))].join('\n'),
+        text: [...new Set(blocks.map(textFor))].join(' / '),
       };
     });
     let i = 0;
