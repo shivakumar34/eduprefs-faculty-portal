@@ -194,7 +194,7 @@ function drawExcel(wb, sh) {
       ws.getRow(r).height = 19;
       r += 1;
     }
-    ws.getRow(r).height = 20;
+    ws.getRow(r).height = t.head.some(([x, sp]) => String(x).length > sp * 11) ? 34 : 20;
     let col = 1;
     t.head.forEach(([text, span]) => {
       if (span > 1) ws.mergeCells(r, col, r, col + span - 1);
