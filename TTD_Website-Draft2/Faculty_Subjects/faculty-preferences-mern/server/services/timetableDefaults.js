@@ -35,3 +35,29 @@ export function withDefaultRooms(classes = [], semType) {
   }
   return out;
 }
+
+// Lab in-charge and programmer / operator of each lab room (from the department's lab timetables).
+// Editable per academic year / semester in the lab details card; these are the starting values.
+const L = (iName, iMail, iPhone, role, pName, pMail, pPhone) => ({
+  incharge: { name: iName, email: iMail, phone: iPhone },
+  staff: { role, name: pName, email: pMail, phone: pPhone },
+});
+export const DEFAULT_LABS = {
+  'IT-LAB-1 (L-103)': L('Dr. P. Ramesh Babu', 'prameshbabu_it@cbit.ac.in', '9293750019', 'Lab Programmer', 'Mr. Y. Chandra Sekhar', 'ychandrasekhar_asstprog@cbit.ac.in', '8639229839'),
+  'IT-LAB-2 (L-104)': L('Dr. S. R. M. Krishna', 'rmkrishnasureddi_it@cbit.ac.in', '8247370922', 'Computer Operator', 'Mr. J. Madhu', 'madhujinukula_co@cbit.ac.in', '9704891088'),
+  'IT-LAB-3 (L-106)': L('Dr. B. Harish Goud', 'harishgoudb_it@cbit.ac.in', '9492863506', 'Lab Operator', 'Mr. M. Kishore', 'mallelakishore_co@cbit.ac.in', '8555801068'),
+  'IT-LAB-4 (L-107)': L('Ms. T. Madhuri', 'tmadhuri_it@cbit.ac.in', '8985549671', 'Lab Asst. Programmer', 'Ms. G. Reema Sree', 'reemasreeg_co@cbit.ac.in', '9989515458'),
+  'IT-LAB-5 (L-108)': L('Dr. B. Veera Jyothi', 'veerajyothi_it@cbit.ac.in', '9652754950', 'Lab Programmer', 'Ms. B. Kavitha', 'bkavitha_prog@cbit.ac.in', '7396746898'),
+  'IT-LAB-6 (L-404)': L('Mr. K. Gangadhara Rao', 'kgangadhar_it@cbit.ac.in', '8977218085', 'Lab Programmer', 'Ms. Binitha', 'binitham_co@cbit.ac.in', '8074034976'),
+  'IT-LAB-7': L('', '', '', 'Lab Programmer', '', '', ''),
+  'IT-LAB-8 (L-403)': L('Dr. N. Sudhakar Yadav', 'sudhakaryadavn_it@cbit.ac.in', '7396385708', 'Lab Programmer', 'Ms. V. Srinitha', 'Srinithav_co@cbit.ac.in', '9391677147'),
+};
+
+// settings.labs with the defaults filled in for rooms that have nothing saved
+export function withDefaultLabs(labs = []) {
+  const out = labs.map((l) => ({ ...l }));
+  for (const [room, d] of Object.entries(DEFAULT_LABS)) {
+    if (!out.some((l) => l.room === room)) out.push({ room, ...d });
+  }
+  return out;
+}

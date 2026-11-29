@@ -326,6 +326,16 @@ export default function TimetablePage() {
             </>
           ) : (
             <>
+              {view === 'room' && (
+                <>
+                  <Button variant="outline" size="sm" onClick={() => download(true, 'docx')}>
+                    <Download className="w-4 h-4 mr-1" /> All labs in one Word file
+                  </Button>
+                  <Button variant="outline" size="sm" onClick={() => download(false, 'docx')}>
+                    <Download className="w-4 h-4 mr-1" /> This lab (Word)
+                  </Button>
+                </>
+              )}
               <Button variant="outline" size="sm" onClick={() => download(true)}>
                 <Download className="w-4 h-4 mr-1" /> All {view === 'class' ? 'classes' : 'lab rooms'} (Excel)
               </Button>
@@ -372,6 +382,7 @@ export default function TimetablePage() {
       {isAdmin && view === 'faculty' && <FacultyOrderCard faculty={faculty} onSaved={refreshFaculty} />}
       {isAdmin && <SignatureCard key={`sig-${meta.academicYear}-${meta.semType}`} meta={meta} params={params} />}
       {isAdmin && <ImportCard meta={meta} params={params} onDone={load} />}
+      {isAdmin && view === 'room' && room && <LabDetailsCard key={`lab-${room}-${meta.academicYear}-${meta.semType}`} meta={meta} params={params} room={room} />}
       {isAdmin && view === 'class' && <SettingsCard key={`${meta.academicYear}-${meta.semType}`} meta={meta} params={params} semKey={semKey} section={section} />}
 
       {dialog && (
@@ -807,6 +818,51 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
 }
 
 // Department-wide in-charges (printed under every class TT) and per-class details.
+// Lab in-charge and programmer / operator printed under each lab timetable.
+function LabDetailsCard({ meta, params, room }) {
+  const [labs, setLabs] = useState(null);
+  const [lab, setLab] = useState(null);
+  useEffect(() => {
+    api.get('/timetable/settings', { params }).then((r) => setLabs(r.data.data.labs || [])).catch(() => {});
+  }, [params]);
+  useEffect(() => {
+    if (!labs) return;
+    const l = labs.find((x) => x.room === room) || {};
+    setLab({ room, incharge: { ...(l.incharge || {}) }, staff: { role: 'Lab Programmer', ...(l.staff || {}) } });
+  }, [labs, room]);
+  if (!lab) return null;
+  const set = (who, k, v) => setLab({ ...lab, [who]: { ...lab[who], [k]: v } });
+  const save = async () => {
+    await api.put('/timetable/settings', { ...params, labEntry: lab });
+    setLabs([...(labs || []).filter((x) => x.room !== room), lab]);
+    toast.success('Lab details saved. They print under the lab timetable.');
+  };
+  const f = 'h-9 text-sm';
+  return (
+    <Card className="mt-4">
+      <CardHeader>
+        <CardTitle className="text-base">Lab details - {room}</CardTitle>
+        <CardDescription>Printed under the lab timetable (Word, Excel and PDF).</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {[['incharge', 'Lab In-charge'], ['staff', null]].map(([who, title]) => (
+          <div key={who} className="grid grid-cols-4 gap-2 items-end">
+            {who === 'staff' ? (
+              <div><Label>Role</Label><Input className={f} value={lab.staff.role || ''} onChange={(e) => set('staff', 'role', e.target.value)} placeholder="Lab Programmer / Computer Operator" /></div>
+            ) : (
+              <div className="pb-2 text-sm font-medium">{title}</div>
+            )}
+            <div><Label>Name</Label><Input className={f} value={lab[who].name || ''} onChange={(e) => set(who, 'name', e.target.value)} /></div>
+            <div><Label>Email</Label><Input className={f} value={lab[who].email || ''} onChange={(e) => set(who, 'email', e.target.value)} /></div>
+            <div><Label>Phone</Label><Input className={f} value={lab[who].phone || ''} onChange={(e) => set(who, 'phone', e.target.value)} /></div>
+          </div>
+        ))}
+        <Button size="sm" onClick={save}>Save lab details</Button>
+      </CardContent>
+    </Card>
+  );
+}
+
 function SettingsCard({ meta, params, semKey, section }) {
   const [settings, setSettings] = useState(null);
 

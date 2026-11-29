@@ -95,7 +95,8 @@ function drawExcel(wb, sh) {
     10 + // gap after grid
     sh.tables.reduce((a, t, ti) => a + (t.band ? 19 : 0) + 20 + heights[ti].reduce((x, y) => x + y, 0) + 8, 0) +
     (SIGN_BOX.h * 0.75 + 4) + // signature row
-    34; // label rows
+    34 + // label rows
+    (sh.details || []).length * 19;
   const dayH = Math.max(36, Math.min(landscape ? 100 : 110, (availH / scale - fixed) / sh.days.length));
 
   const style = (cell, o = {}) => {
@@ -109,7 +110,8 @@ function drawExcel(wb, sh) {
   sh.titles.forEach((t, i) => {
     ws.mergeCells(r, 1, r, NCOL);
     ws.getCell(r, 1).value = t;
-    style(ws.getCell(r, 1), { bold: true, size: 13, ...(titleStyle[i] || {}) });
+    const ts = sh.titleStyles?.[i];
+    style(ws.getCell(r, 1), { bold: true, size: ts?.size || 13, ...(ts ? { color: ts.color, italic: ts.italic } : titleStyle[i] || {}) });
     ws.getRow(r).height = titleH[i];
     r += 1;
   });
@@ -219,7 +221,7 @@ function drawExcel(wb, sh) {
             bold: cell.heading || cell.bold,
             underline: cell.link,
             align: cell.heading ? 'center' : cell.align || 'left',
-            size: cell.rowspan > 1 && cell.span === 2 ? 11 : 12,
+            size: cell.size || (cell.rowspan > 1 && cell.span === 2 ? 11 : 12),
           });
           if (cell.heading) for (let c = 1; c <= NCOL; c++) ws.getCell(r, c).fill = HEAD_FILL;
         }
@@ -232,6 +234,23 @@ function drawExcel(wb, sh) {
     ws.getRow(r).height = 8;
     r += 1;
   });
+
+  // ---- details (lab in-charge / programmer) ----
+  for (const d of sh.details || []) {
+    if (!d) {
+      ws.getRow(r).height = 10;
+    } else {
+      ws.mergeCells(r, 1, r, 3);
+      ws.mergeCells(r, 4, r, NCOL);
+      ws.getCell(r, 1).value = d[0];
+      ws.getCell(r, 4).value = `:   ${d[1]}`;
+      style(ws.getCell(r, 1), { bold: true, italic: true, color: RED, align: 'left', wrap: false });
+      style(ws.getCell(r, 4), { bold: true, color: 'FF375623', align: 'left', wrap: false });
+      ws.getRow(r).height = 19;
+    }
+    r += 1;
+  }
+  if (sh.details?.length) { ws.getRow(r).height = 8; r += 1; }
 
   // ---- signatures: Time Table in-charge on the left, HOD on the right ----
   const signRow = r;
@@ -320,7 +339,7 @@ function pdfPage(doc, sh) {
       (a, t) => a + (t.band ? 16 * k : 0) + 16 * k + rowHeights(t.rows, k).reduce((x, y) => x + y, 0) + 8 * k,
       0
     );
-    return 17 * sh.titles.length * k + 20 * k + 2 * 16 * k + 10 * k + tables + (SIGN_H + 30) * k + 4;
+    return 17 * sh.titles.length * k + (sh.details || []).length * 15 * k + 20 * k + 2 * 16 * k + 10 * k + tables + (SIGN_H + 30) * k + 4;
   };
   const minDay = 30;
   let k = 1;
@@ -333,8 +352,12 @@ function pdfPage(doc, sh) {
   let y = 24;
   const titleFont = [F.b, F.bi, F.b];
   const titleColor = [colorOf.blue, colorOf.red, colorOf.blue];
+  const hex = (c) => '#' + String(c).slice(-6);
   sh.titles.forEach((t, i) => {
-    doc.fillColor(titleColor[i] || '#000').font(titleFont[i] || F.b).fontSize((i === 0 ? 14 : 12) * k).text(t, 24, y, { width: pageW, align: 'center' });
+    const ts = sh.titleStyles?.[i];
+    const col = ts ? hex(ts.color) : titleColor[i] || '#000';
+    const fnt = ts ? (ts.italic ? F.bi : F.b) : titleFont[i] || F.b;
+    doc.fillColor(col).font(fnt).fontSize((ts?.size ? ts.size : i === 0 ? 14 : 12) * k).text(t, 24, y, { width: pageW, align: 'center' });
     y += 17 * k;
   });
   doc.fillColor(colorOf.red).font(F.b).fontSize(10.5 * k);
@@ -402,7 +425,7 @@ function pdfPage(doc, sh) {
           cell(1, 8, y, heights[ri], c.text, { fill: true, bold: true, size: 10.5 });
         } else if (!c.skip) {
           const h = c.rowspan > 1 ? heights.slice(ri, ri + c.rowspan).reduce((a, b) => a + b, 0) : heights[ri];
-          cell(c0, c.span, y, h, c.text, { align: c.align || 'left', size: TBL_FONT, wrap: true, bold: c.bold, underline: c.link });
+          cell(c0, c.span, y, h, c.text, { align: c.align || 'left', size: c.size || TBL_FONT, wrap: true, bold: c.bold, underline: c.link });
         }
         c0 += c.span;
       });
@@ -411,6 +434,15 @@ function pdfPage(doc, sh) {
     doc.lineWidth(1.2).rect(xOf(1), t0, pageW, y - t0).stroke('#000');
     y += 8 * k;
   }
+
+  for (const d of sh.details || []) {
+    if (d) {
+      doc.fillColor('#C00000').font(F.bi).fontSize(11 * k).text(d[0], xOf(1) + 4, y, { width: wOf(1, 3) });
+      doc.fillColor('#375623').font(F.b).fontSize(11 * k).text(`:   ${d[1]}`, xOf(4), y, { width: wOf(4, 5) });
+    }
+    y += (d ? 15 : 8) * k;
+  }
+  y += 6 * k;
 
   // signatures: Time Table in-charge left, HOD right
   const sy = y + 2;

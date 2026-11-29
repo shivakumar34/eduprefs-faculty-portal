@@ -7,8 +7,9 @@ import crypto from 'crypto';
 import TimetableSlot from '../models/TimetableSlot.js';
 import User from '../models/User.js';
 import TimetableSettings from '../models/TimetableSettings.js';
-import { DEFAULT_COORDINATORS, withDefaultRooms } from '../services/timetableDefaults.js';
+import { DEFAULT_COORDINATORS, withDefaultRooms, withDefaultLabs } from '../services/timetableDefaults.js';
 import { buildTimetableWorkbook, buildTimetablePdf } from '../services/timetableExport.js';
+import { buildTimetableDocx } from '../services/timetableDocx.js';
 import Subject from '../models/Subject.js';
 import Allocation from '../models/Allocation.js';
 import TimetableFacultyOrder from '../models/TimetableFacultyOrder.js';
@@ -374,6 +375,7 @@ const loadSettings = async (sc) => {
       classes: withDefaultRooms(saved.classes || [], sc.semType),
       signatures,
       workload: saved.workload || [],
+      labs: withDefaultLabs(saved.labs || []),
     };
   }
   // First time for this year/semester: start from the in-charges and signatures last saved
@@ -384,6 +386,7 @@ const loadSettings = async (sc) => {
     coordinators: previous?.coordinators?.length ? previous.coordinators : DEFAULT_COORDINATORS,
     classes: withDefaultRooms([], sc.semType),
     workload: [],
+    labs: withDefaultLabs(previous?.labs || []),
     signatures: previous?.signatures || {},
   };
 };
@@ -408,7 +411,7 @@ export const getSettings = async (req, res, next) => {
 export const saveSettings = async (req, res, next) => {
   try {
     const sc = scope(req.body);
-    const { wef, coordinators, classes, signatures, workloadEntry } = req.body;
+    const { wef, coordinators, classes, signatures, workloadEntry, labEntry } = req.body;
     const set = {};
     if (wef !== undefined) set.wef = wef || '';
     if (coordinators !== undefined) set.coordinators = coordinators || [];
@@ -430,6 +433,11 @@ export const saveSettings = async (req, res, next) => {
       const num = (v) => (v === '' || v == null || Number.isNaN(Number(v)) ? undefined : Math.max(0, Number(v)));
       const entry = { faculty: workloadEntry.faculty, projects: num(workloadEntry.projects), others: num(workloadEntry.others) };
       set.workload = [...cur.filter((w) => String(w.faculty) !== String(workloadEntry.faculty)), entry];
+    }
+    if (labEntry?.room) {
+      const cur = (await TimetableSettings.findOne(sc).select('labs').lean())?.labs || [];
+      const pick = (p = {}) => ({ name: String(p.name || '').trim(), email: String(p.email || '').trim(), phone: String(p.phone || '').trim(), ...(p.role !== undefined ? { role: String(p.role).trim() } : {}) });
+      set.labs = [...cur.filter((l) => l.room !== labEntry.room), { room: labEntry.room, incharge: pick(labEntry.incharge), staff: pick(labEntry.staff) }];
     }
     const doc = await TimetableSettings.findOneAndUpdate(sc, { $set: set }, { upsert: true, new: true, setDefaultsOnInsert: true }).lean();
     res.json({ success: true, data: doc });
@@ -470,10 +478,10 @@ export const exportTimetable = async (req, res, next) => {
       id: req.query.id,
       room: req.query.room,
     };
-    const pdf = req.query.format === 'pdf';
-    const buffer = pdf ? await buildTimetablePdf(opts) : Buffer.from(await buildTimetableWorkbook(opts));
-    const name = `${type}${req.query.group ? '-' + req.query.group : ''}-timetable-${sc.academicYear}-${sc.semType}.${pdf ? 'pdf' : 'xlsx'}`;
-    res.setHeader('Content-Type', pdf ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    const fmt = ['pdf', 'docx'].includes(req.query.format) ? req.query.format : 'xlsx';
+    const buffer = fmt === 'pdf' ? await buildTimetablePdf(opts) : fmt === 'docx' ? await buildTimetableDocx(opts) : Buffer.from(await buildTimetableWorkbook(opts));
+    const name = `${type}${req.query.group ? '-' + req.query.group : ''}-timetable-${sc.academicYear}-${sc.semType}.${fmt}`;
+    res.setHeader('Content-Type', { pdf: 'application/pdf', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }[fmt]);
     res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
     res.send(buffer);
   } catch (e) {

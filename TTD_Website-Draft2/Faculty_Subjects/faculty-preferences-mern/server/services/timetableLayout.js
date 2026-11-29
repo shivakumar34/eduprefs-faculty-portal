@@ -233,20 +233,91 @@ function facultySheet(meta, slots, f, settings) {
   };
 }
 
-function roomSheet(meta, slots, room) {
+const sectionLabel = (semKey, section) =>
+  semKey.startsWith('M.Tech') ? `M.TECH ${semKey.slice(7)} SEM ${section}` : `BE-${semKey} SEM ${section}`;
+
+// Subjects of a lab room: one block per course (code, name, abbreviation) with a row per section and its faculty.
+function roomSubjectTable(mine) {
+  const courses = new Map();
+  for (const s of mine) {
+    if (!s.semKey) continue;
+    const key = s.courseCode || `${s.subject?._id || ''}|${s.title}`;
+    if (!courses.has(key)) {
+      courses.set(key, {
+        code: s.courseCode || s.subject?.code || '',
+        name: s.courseName || courseName(s),
+        abbr: courseAbbrOf(s),
+        order: s.courseCode ? (findCourse(s.semKey, s.courseCode)?.order ?? 1e6) : 1e6,
+        semKey: s.semKey,
+        sections: new Map(),
+      });
+    }
+    const c = courses.get(key);
+    const sk = `${s.semKey}|${s.section}`;
+    if (!c.sections.has(sk)) c.sections.set(sk, { semKey: s.semKey, section: s.section, faculty: new Map() });
+    const sec = c.sections.get(sk);
+    for (const f of s.faculty || []) {
+      const id = idOf(f);
+      if (!sec.faculty.has(id)) sec.faculty.set(id, { f, batches: new Set() });
+      if (s.batch) sec.faculty.get(id).batches.add(s.batch);
+    }
+  }
+  const rows = [];
+  const list = [...courses.values()].sort((a, b) => a.semKey.localeCompare(b.semKey) || a.order - b.order);
+  for (const c of list) {
+    const secs = [...c.sections.values()].sort((a, b) => String(a.section).localeCompare(String(b.section)));
+    secs.forEach((sec, i) => {
+      const people = [...sec.faculty.values()];
+      const tag = (p) => (people.length > 1 && p.batches.size ? ` (${[...p.batches].sort().join(', ')})` : '');
+      rows.push([
+        i === 0 ? { text: c.code, span: 1, rowspan: secs.length, align: 'center' } : { skip: true, span: 1 },
+        i === 0 ? { text: c.name, span: 2, rowspan: secs.length, align: 'center' } : { skip: true, span: 2 },
+        i === 0 ? { text: c.abbr, span: 1, rowspan: secs.length, align: 'center' } : { skip: true, span: 1 },
+        { text: sectionLabel(sec.semKey, sec.section), span: 1, align: 'center', size: 9.5 },
+        { text: people.map((p) => clean(p.f.fullName) + tag(p)).join('\n'), span: 2, bold: true },
+        { text: people.map((p) => p.f.phone || '').join('\n'), span: 1, align: 'center' },
+      ]);
+    });
+  }
+  return rows;
+}
+
+function roomSheet(meta, slots, room, settings = {}) {
   const mine = slots.filter((s) => s.room === room);
+  const lab = (settings.labs || []).find((l) => l.room === room) || {};
+  const person = (label, p = {}) => [
+    [label, p.name || ''],
+    ['Email Id', p.email || ''],
+    ['Phone Number', p.phone || ''],
+  ];
   return {
     name: room.replace(/[\\/*?:[\]]/g, '').slice(0, 31),
-    orientation: 'landscape',
+    orientation: 'portrait',
     titles: [
       'CHAITANYA BHARATHI INSTITUTE OF TECHNOLOGY',
+      'Autonomous and Affiliated to Osmania University',
       'Department of Information Technology',
       `LAB TIME TABLES, ${meta.semType.toUpperCase()} SEM AY: ${meta.academicYear}`,
+      room,
     ],
-    infoLine: [room, '', ''],
+    titleStyles: [
+      { color: 'FF3333CC', size: 14 },
+      { color: 'FF375623', size: 10.5 },
+      { color: 'FFC00000', italic: true, size: 13 },
+      { color: 'FF000000', size: 10.5 },
+      { color: 'FF000000', size: 10.5 },
+    ],
+    infoLine: ['', '', settings.wef ? `w.e.f: ${settings.wef}` : ''],
     ...common(meta),
-    rows: gridRows(meta, mine, (s) => `${courseAbbrOf(s)} ${s.semKey || ''} ${s.section || ''}${batchSuffix(s)}\n${facultyNames(s)}`),
-    tables: [],
+    rows: gridRows(meta, mine, (s) => `${courseAbbrOf(s)} ${s.semKey || ''} SEM ${s.section || ''}${s.batch ? '-' + s.batch : ''}`),
+    tables: mine.length
+      ? [{ head: [['Sub. Code', 1], ['Subject Name', 2], ['Abbrev.', 1], ['Section', 1], ['Name of the Faculty', 2], ['Contact', 1]], rows: roomSubjectTable(mine) }]
+      : [],
+    details: [
+      ...person('Name of the Lab In-charge', lab.incharge),
+      null,
+      ...person(`Name of the ${lab.staff?.role || 'Lab Programmer'}`, lab.staff),
+    ],
     footerLeft: 'Time table Incharges',
     footer: 'HEAD OF DEPT\nIT',
   };
@@ -265,7 +336,7 @@ function buildSheetsRaw({ type, meta, slots, faculty = [], settings = {}, all, g
       : faculty.filter((f) => idOf(f) === String(id));
     return list.map((f) => facultySheet(meta, slots, f, settings));
   }
-  if (type === 'room') return (all ? meta.labRooms : [room]).map((r) => roomSheet(meta, slots, r));
+  if (type === 'room') return (all ? meta.labRooms : [room]).map((r) => roomSheet(meta, slots, r, settings));
   return [];
 }
 
