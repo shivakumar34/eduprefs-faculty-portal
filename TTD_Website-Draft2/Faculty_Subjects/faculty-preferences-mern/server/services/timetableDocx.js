@@ -141,7 +141,7 @@ function buildSection(sh) {
   const sigR = decodeImage(sh.signatures?.hod);
   const pic = (img, align) => {
     if (!img) return new Paragraph({ spacing: { before: 400 }, children: [] });
-    const size = fitInside(img, 150, 50);
+    const size = fitInside(img, 210, 80);
     return new Paragraph({ alignment: align, spacing: { before: 300 }, children: [new ImageRun({ type: img.ext === 'png' ? 'png' : 'jpg', data: img.buffer, transformation: { width: Math.round(size.width), height: Math.round(size.height) } })] });
   };
   const half = Math.round(total / 2);

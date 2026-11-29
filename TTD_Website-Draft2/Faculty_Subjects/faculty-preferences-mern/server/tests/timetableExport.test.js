@@ -19,11 +19,11 @@ const slots = [
 
 async function load(buf) { const wb = new ExcelJS.Workbook(); await wb.xlsx.load(buf); return wb; }
 
-test('class workbook has a sheet per class with batches stacked in one cell', async () => {
+test('class workbook has a sheet per class with batches in one cell separated by a slash', async () => {
   const wb = await load(await buildTimetableWorkbook({ type: 'class', meta, slots, faculty: [f1], all: true }));
   assert.deepEqual(wb.worksheets.map((w) => w.name), ['III IT-1', 'III IT-2']);
   const ws = wb.getWorksheet('III IT-1');
-  assert.match(String(ws.getCell('B8').value), /JP LAB \(B1\)\nALCP LAB \(B2\)/);
+  assert.match(String(ws.getCell('B8').value), /JP LAB \(B1\) \/ ALCP LAB \(B2\)/);
   assert.equal(ws.pageSetup.paperSize, 9);
   assert.equal(ws.pageSetup.fitToPage, true);
 });
