@@ -78,7 +78,18 @@ export function checkPlacement(existing, proposed, opts = {}) {
     for (const e of others) {
       if (e.day !== p.day || e.period !== p.period) continue;
 
-      if (sharesFaculty(p, e)) {
+      const sameElective =
+        p.kind === 'elective' && e.kind === 'elective' && p.semKey && p.semKey === e.semKey && p.section !== e.section &&
+        ((p.courseCode && p.courseCode === e.courseCode) || (!p.courseCode && p.title && p.title === e.title));
+      if (sharesFaculty(p, e) && sameElective) {
+        // the same elective taught to two sections at once: a combined class, so confirm instead of refusing
+        warnings.push({
+          code: 'combined-elective',
+          day: p.day,
+          period: p.period,
+          message: `Combined class: the same faculty also take ${describe(e)} for ${e.semKey} ${e.section} on ${slotName(p)}. Fine if these sections sit together for this elective.`,
+        });
+      } else if (sharesFaculty(p, e)) {
         errors.push({
           code: 'faculty-busy',
           day: p.day,
