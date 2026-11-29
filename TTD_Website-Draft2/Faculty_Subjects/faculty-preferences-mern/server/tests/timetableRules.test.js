@@ -114,3 +114,11 @@ test('editing a lab from 2 to 3 periods ignores its own block but still stops at
   const r = checkPlacement([...old, other], [mk(1, 'blk'), mk(2, 'blk'), mk(3, 'blk')], { ignoreBlockId: 'blk' });
   assert.deepEqual(r.errors.map((e) => e.code), ['class-busy']);
 });
+
+test('same elective for two sections with the same faculty is a combined-class warning, not an error', () => {
+  const f = { _id: 'h' };
+  const base = { day: 0, period: 4, kind: 'elective', semKey: 'VI', courseCode: '22ITE17', title: 'SC', faculty: [f] };
+  const r = checkPlacement([{ ...base, section: 'IT-3', blockId: 'x' }], [{ ...base, section: 'IT-2' }]);
+  assert.equal(r.errors.filter((e) => e.code === 'faculty-busy').length, 0);
+  assert.ok(r.warnings.some((w) => w.code === 'combined-elective'));
+});
