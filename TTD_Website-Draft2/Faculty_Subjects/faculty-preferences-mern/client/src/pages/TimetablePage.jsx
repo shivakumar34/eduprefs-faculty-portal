@@ -19,6 +19,7 @@ const KIND_LABEL = {
   activity: 'Activity (library, sports...)',
   external: 'Other dept / First Year (blocked)',
   blocked: 'Blocked',
+  mentoring: 'Mentoring hour (counts in Mentor load)',
 };
 
 const KIND_COLOR = {
@@ -29,6 +30,7 @@ const KIND_COLOR = {
   activity: 'bg-amber-50 border-amber-200',
   external: 'bg-rose-50 border-rose-200',
   blocked: 'bg-rose-50 border-rose-200',
+  mentoring: 'bg-amber-50 border-amber-200',
 };
 
 const selectCls =
@@ -364,6 +366,9 @@ export default function TimetablePage() {
         )}
       </div>
 
+      {view === 'faculty' && availability?.workload && (
+        <WorkloadCard key={`${facultyId}-${meta.academicYear}-${meta.semType}`} w={availability.workload} facultyId={facultyId} params={params} isAdmin={isAdmin} onSaved={() => api.get(`/timetable/faculty/${facultyId}/availability`, { params }).then((r) => setAvailability(r.data.data))} />
+      )}
       {isAdmin && view === 'faculty' && <FacultyOrderCard faculty={faculty} onSaved={refreshFaculty} />}
       {isAdmin && <SignatureCard key={`sig-${meta.academicYear}-${meta.semType}`} meta={meta} params={params} />}
       {isAdmin && <ImportCard meta={meta} params={params} onDone={load} />}
@@ -388,6 +393,47 @@ export default function TimetablePage() {
   );
 }
 
+// Workload printed at the bottom of the individual timetable. Theory, practical and mentoring come from the
+// timetable; project hours and admin / other load are typed here (blank project hours = counted from the grid).
+function WorkloadCard({ w, facultyId, params, isAdmin, onSaved }) {
+  const [projects, setProjects] = useState(w.manualProjects ?? '');
+  const [others, setOthers] = useState(w.others || '');
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    setBusy(true);
+    try {
+      await api.put('/timetable/settings', { ...params, workloadEntry: { faculty: facultyId, projects, others } });
+      toast.success('Workload saved');
+      await onSaved();
+    } finally {
+      setBusy(false);
+    }
+  };
+  const cell = (label, v) => (
+    <div className="border rounded px-3 py-1 text-center"><div className="text-xs text-muted-foreground">{label}</div><div className="font-semibold">{v}</div></div>
+  );
+  return (
+    <Card className="mt-4">
+      <CardHeader>
+        <CardTitle className="text-base">Work load (printed in the individual timetable)</CardTitle>
+        <CardDescription>Theory, practical and mentoring hours are counted from the timetable. Add Mentoring hours with Type = Mentoring hour.</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <div className="flex gap-2 flex-wrap">
+          {cell('Theory', w.theory)}{cell('Practical', w.practical)}{cell('Projects', w.projects)}{cell('Mentor', w.mentor)}{cell('Others', w.others)}{cell('Total', w.total)}
+        </div>
+        {isAdmin && (
+          <div className="flex gap-3 items-end flex-wrap">
+            <div><Label>Project hours (blank = from grid)</Label><Input type="number" min="0" className="w-40" value={projects} onChange={(e) => setProjects(e.target.value)} /></div>
+            <div><Label>Admin / other load</Label><Input type="number" min="0" className="w-40" value={others} onChange={(e) => setOthers(e.target.value)} /></div>
+            <Button size="sm" onClick={save} disabled={busy}>Save</Button>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, onClose, onSaved, onRemove, onFacultyAdded, allSlots }) {
   const [editing, setEditing] = useState(null); // { blockId, day, start } while an existing allotment is being changed
   const [ext, setExt] = useState(null); // { fullName, department, phone } while the add-faculty form is open
@@ -408,7 +454,7 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
 
   const sections = ['ALL', ...(meta.classes.find((c) => c.semKey === semKey)?.sections || [])];
   const needsClass = ['theory', 'lab', 'project', 'elective', 'activity'].includes(kind);
-  const isBlock = kind === 'external' || kind === 'blocked';
+  const isBlock = kind === 'external' || kind === 'blocked' || kind === 'mentoring';
 
   // Faculty already allotted to each subject in the EduPrefs allocation (suggestions only; any faculty can still be ticked)
   const [allotted, setAllotted] = useState({});
@@ -646,11 +692,11 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
           )}
 
           <div className="col-span-2">
-            <Label>{kind === 'activity' ? 'Activity' : 'Label shown in the grid'}</Label>
-            {kind === 'activity' ? (
+            <Label>{kind === 'activity' ? 'Activity' : kind === 'mentoring' ? 'Mentoring' : 'Label shown in the grid'}</Label>
+            {kind === 'activity' || kind === 'mentoring' ? (
               <select className={selectCls} value={title} onChange={(e) => setTitle(e.target.value)}>
                 <option value="">-- choose --</option>
-                {meta.activityTitles.map((t) => <option key={t}>{t}</option>)}
+                {(kind === 'mentoring' ? meta.mentoringTitles : meta.activityTitles).map((t) => <option key={t}>{t}</option>)}
               </select>
             ) : (
               <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={isBlock ? 'e.g. First Year - PSPC' : 'e.g. DAA, JP LAB'} />

@@ -11,6 +11,8 @@ const settingsSchema = new mongoose.Schema(
     wef: { type: String, default: '' },
     // Signature pictures (png/jpeg data URLs) printed at the bottom of every timetable
     signatures: { ttIncharge: { type: String, default: '' }, hod: { type: String, default: '' } },
+    // Hours added by hand for the individual timetables: project hours and admin / other load per faculty
+    workload: [{ faculty: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, projects: Number, others: Number }],
     coordinators: [person],
     classes: [
       {

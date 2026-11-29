@@ -181,9 +181,23 @@ function classSheet(meta, slots, settings, semKey, section) {
   };
 }
 
-function facultySheet(meta, slots, f) {
+// Workload of one faculty member as printed in the individual timetable. Theory, practical and mentoring
+// hours are counted from the timetable; project hours (when set by hand) and admin / other load are entered by hand.
+export function workloadOf(slots, f, settings = {}) {
   const mine = slots.filter((s) => (s.faculty || []).some((x) => idOf(x) === idOf(f)));
   const count = (kinds) => mine.filter((s) => kinds.includes(s.kind)).length;
+  const manual = (settings.workload || []).find((w) => String(w.faculty) === idOf(f)) || {};
+  const theory = count(['theory', 'elective']);
+  const practical = count(['lab']);
+  const projects = manual.projects != null && manual.projects !== '' ? Number(manual.projects) : count(['project']);
+  const mentor = count(['mentoring']);
+  const others = Number(manual.others) || 0;
+  return { theory, practical, projects, mentor, others, total: theory + practical + projects + mentor + others, manualProjects: manual.projects ?? null };
+}
+
+function facultySheet(meta, slots, f, settings) {
+  const mine = slots.filter((s) => (s.faculty || []).some((x) => idOf(x) === idOf(f)));
+  const w = workloadOf(slots, f, settings);
   return {
     name: clean(f.fullName).replace(/[\\/*?:[\]]/g, '').slice(0, 31) || 'Faculty',
     orientation: 'landscape',
@@ -197,14 +211,16 @@ function facultySheet(meta, slots, f) {
     rows: gridRows(meta, mine, (s) => `${courseAbbrOf(s)}${s.semKey ? ' ' + s.semKey + ' SEM ' + (s.section || '') : ''}${batchSuffix(s)}`),
     tables: [
       {
-        head: [['WORK LOAD', 1], ['Theory:', 1], ['Practical:', 1], ['Projects:', 1], ['Mentor / Others:', 2], ['Total:', 2]],
+        head: [['WORK LOAD', 1], ['Theory:', 1], ['Practical:', 1], ['Projects:', 1], ['', 1], ['Mentor:', 1], ['Others:', 1], ['Total:', 1]],
         rows: [[
           { text: '', span: 1 },
-          { text: String(count(['theory', 'elective'])), span: 1 },
-          { text: String(count(['lab'])), span: 1 },
-          { text: String(count(['project'])), span: 1 },
-          { text: String(count(['activity', 'external', 'blocked'])), span: 2 },
-          { text: String(mine.length), span: 2 },
+          { text: String(w.theory), span: 1 },
+          { text: String(w.practical), span: 1 },
+          { text: String(w.projects), span: 1 },
+          { text: '', span: 1 },
+          { text: String(w.mentor), span: 1 },
+          { text: String(w.others), span: 1 },
+          { text: String(w.total), span: 1, bold: true },
         ]],
         center: true,
       },
@@ -244,7 +260,7 @@ function buildSheetsRaw({ type, meta, slots, faculty = [], settings = {}, all, g
     const list = all
       ? faculty.filter((f) => busy.has(idOf(f)) && (!group || (f.group || 'it') === group))
       : faculty.filter((f) => idOf(f) === String(id));
-    return list.map((f) => facultySheet(meta, slots, f));
+    return list.map((f) => facultySheet(meta, slots, f, settings));
   }
   if (type === 'room') return (all ? meta.labRooms : [room]).map((r) => roomSheet(meta, slots, r));
   return [];
