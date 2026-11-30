@@ -50,7 +50,7 @@ test('max 5 periods a day per faculty', () => {
 });
 
 test('exactly 5 periods is allowed', () => {
-  const existing = [1, 2, 3, 4].map((p) => e({ day: 0, period: p, faculty: ['f1'], section: 'IT-' + p }));
+  const existing = [1, 2, 3, 4].map((p) => e({ day: 0, period: p, kind: 'lab', faculty: ['f1'], section: 'IT-' + p }));
   const r = checkPlacement(existing, [e({ day: 0, period: 5, faculty: ['f1'] })]);
   assert.deepEqual(r.errors, []);
 });
@@ -121,4 +121,28 @@ test('same elective for two sections with the same faculty is a combined-class w
   const r = checkPlacement([{ ...base, section: 'IT-3', blockId: 'x' }], [{ ...base, section: 'IT-2' }]);
   assert.equal(r.errors.filter((e) => e.code === 'faculty-busy').length, 0);
   assert.ok(r.warnings.some((w) => w.code === 'combined-elective'));
+});
+
+test('faculty cannot get theory after theory / elective, but lab next to theory is fine', () => {
+  const f = ['f1'];
+  const t = (period, kind = 'theory', extra = {}) => e({ day: 0, period, kind, faculty: f, semKey: 'III', section: extra.section || 'IT-1', title: 'X' });
+  assert.ok(checkPlacement([t(2)], [t(3, 'theory', { section: 'IT-2' })]).errors.some((x) => x.code === 'consecutive-theory'));
+  assert.ok(checkPlacement([t(2, 'elective')], [t(3, 'theory', { section: 'IT-2' })]).errors.some((x) => x.code === 'consecutive-theory'));
+  assert.ok(!checkPlacement([t(2)], [t(3, 'lab', { section: 'IT-2' })]).errors.some((x) => x.code === 'consecutive-theory'));
+  assert.ok(!checkPlacement([t(3, 'lab')], [t(4, 'theory', { section: 'IT-2' })]).errors.some((x) => x.code === 'consecutive-theory'));
+  // lunch between period 3 and 4
+  assert.ok(!checkPlacement([t(3)], [t(4, 'theory', { section: 'IT-2' })]).errors.some((x) => x.code === 'consecutive-theory'));
+});
+
+test('six periods a day: one theory plus labs or all labs gives a warning, more theory is refused', () => {
+  const f = ['f1'];
+  const x = (period, kind, section) => e({ day: 1, period, kind, faculty: f, section });
+  const labs = [1, 2, 3, 4, 5].map((p) => x(p, 'lab', 'IT-1'));
+  const ok = checkPlacement(labs, [x(6, 'theory', 'IT-2')]);
+  assert.ok(!ok.errors.some((y) => y.code === 'max-per-day'));
+  assert.ok(ok.warnings.some((y) => y.code === 'six-periods'));
+  const allLabs = checkPlacement(labs, [x(6, 'lab', 'IT-2')]);
+  assert.ok(allLabs.warnings.some((y) => y.code === 'six-periods'));
+  const bad = checkPlacement([x(1, 'lab', 'IT-1'), x(2, 'lab', 'IT-1'), x(3, 'lab', 'IT-1'), x(5, 'theory', 'IT-1'), x(6, 'lab', 'IT-1')], [x(4, 'theory', 'IT-2')]);
+  assert.ok(bad.errors.some((y) => y.code === 'max-per-day' || y.code === 'consecutive-theory'));
 });
