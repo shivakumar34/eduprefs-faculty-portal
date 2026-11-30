@@ -20,6 +20,7 @@ const settingsSchema = new mongoose.Schema(
         semKey: String,
         section: String,
         room: String,
+        days: [String], // working days printed for this class (empty = all days)
         classIncharge: person,
         mentors: [{ label: String, name: String, email: String, phone: String }],
       },
