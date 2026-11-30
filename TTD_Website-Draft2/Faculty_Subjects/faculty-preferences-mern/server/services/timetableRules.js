@@ -8,6 +8,8 @@
 // Rules agreed with the timetable coordinator:
 //   HARD  - a faculty member can only be in one place per period (a blocked slot = busy)
 //   HARD  - a faculty member can be allotted at most MAX_PERIODS_PER_DAY periods a day
+//           (a full 6-period day only as one theory + labs, or all labs, with a warning)
+//   HARD  - no two theory / elective periods in a row for a faculty member (lunch in between is fine)
 //   HARD  - a class/batch and a room can only hold one entry per period
 //           (except electives: several elective subjects run in the same period for the same class,
 //           each with its own faculty and room)
@@ -143,10 +145,53 @@ export function checkPlacement(existing, proposed, opts = {}) {
     for (const [day, n] of added) {
       const total = (byDay.get(day) || 0) + n;
       if (total > MAX_PERIODS_PER_DAY) {
+        // All six periods in a day are allowed only when at most one of them is not a lab
+        // (one theory + labs, or all labs); even then the coordinator is asked to confirm.
+        const day6 = [...others, ...proposed].filter((e) => e.day === day && (e.faculty || []).map(idOf).includes(fid));
+        const notLab = day6.filter((e) => e.kind !== 'lab').length;
+        if (total === PERIODS_PER_DAY && notLab <= 1) {
+          warnings.push({
+            code: 'six-periods',
+            day,
+            message: `A faculty member would have all ${PERIODS_PER_DAY} periods on ${DAYS[day]} (${notLab ? 'one theory and labs' : 'all labs'}). Allowed, but please confirm.`,
+          });
+        } else {
+          errors.push({
+            code: 'max-per-day',
+            day,
+            message: `This would give a faculty member ${total} periods on ${DAYS[day]} (maximum ${MAX_PERIODS_PER_DAY}; all ${PERIODS_PER_DAY} only as one theory plus labs, or all labs).`,
+          });
+        }
+      }
+    }
+  }
+
+  // Faculty must not get two theory / elective periods one after the other (lunch in between is fine).
+  // Theory then lab, or lab then theory, is fine.
+  const blockLen = new Map();
+  for (const x of [...others, ...proposed]) if (x.blockId) blockLen.set(x.blockId, (blockLen.get(x.blockId) || 0) + 1);
+  // other-department periods count as theory only when they are single periods (longer blocks are labs / practicals)
+  const theoryLike = (e) =>
+    e.kind === 'theory' || e.kind === 'elective' || (e.kind === 'external' && !/\blab\b/i.test(e.title || '') && (blockLen.get(e.blockId) || 1) === 1);
+  const proposedSet = new Set(proposed);
+  const reported = new Set();
+  for (const fid of facultyIds) {
+    const mine = [...others, ...proposed].filter((e) => (e.faculty || []).map(idOf).includes(fid) && theoryLike(e));
+    for (const p of proposed) {
+      if (!theoryLike(p) || !(p.faculty || []).map(idOf).includes(fid)) continue;
+      for (const e of mine) {
+        if (e === p || e.day !== p.day || Math.abs(e.period - p.period) !== 1) continue;
+        if (e.blockId && e.blockId === p.blockId) continue; // periods of one block
+        const lo = Math.min(e.period, p.period);
+        if (lo === LUNCH_AFTER_PERIOD) continue; // lunch break in between
+        const key = `${fid}-${p.day}-${lo}`;
+        if (reported.has(key)) continue;
+        reported.add(key);
         errors.push({
-          code: 'max-per-day',
-          day,
-          message: `This would give a faculty member ${total} periods on ${DAYS[day]} (maximum ${MAX_PERIODS_PER_DAY}).`,
+          code: 'consecutive-theory',
+          day: p.day,
+          period: p.period,
+          message: `Faculty would have two theory / elective periods in a row on ${DAYS[p.day]} (periods ${lo} and ${lo + 1}: ${describe(e)} and ${describe(p)}). A lab can follow a theory, but not another theory.`,
         });
       }
     }
