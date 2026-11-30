@@ -225,11 +225,12 @@ export default function TimetablePage() {
 
   const sections = meta.classes.find((c) => c.semKey === semKey)?.sections || [];
 
-  const download = async (all, format = 'xlsx', group) => {
-    const q = { type: view, format, ...params };
+  const download = async (all, format = 'xlsx', group, extra = {}) => {
+    const q = { type: view, format, ...params, ...extra };
     if (all) q.all = 1;
     if (group) q.group = group;
     else if (view === 'class') Object.assign(q, { semKey, section });
+    if (extra.semAll) delete q.all;
     else if (view === 'faculty') q.id = facultyId;
     else q.room = room;
     try {
@@ -237,7 +238,11 @@ export default function TimetablePage() {
       const url = URL.createObjectURL(res.data);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `${view}${group ? '-' + group : ''}-timetable-${meta.academicYear}-${meta.semType}.${format}`;
+      // the server names the file (e.g. "IV Sem IT-1 Class Time Table")
+      const cd = res.headers['content-disposition'] || '';
+      const star = /filename\*=UTF-8''([^;]+)/i.exec(cd);
+      const plain = /filename="([^"]+)"/i.exec(cd);
+      a.download = star ? decodeURIComponent(star[1]) : plain ? plain[1] : `${view}-timetable.${format}`;
       a.click();
       URL.revokeObjectURL(url);
     } catch {
@@ -336,12 +341,34 @@ export default function TimetablePage() {
                   </Button>
                 </>
               )}
-              <Button variant="outline" size="sm" onClick={() => download(true)}>
-                <Download className="w-4 h-4 mr-1" /> All {view === 'class' ? 'classes' : 'lab rooms'} (Excel)
-              </Button>
-              <Button variant="outline" size="sm" onClick={() => download(true, 'pdf')}>
-                <Download className="w-4 h-4 mr-1" /> All (PDF)
-              </Button>
+              {view === 'class' ? (
+                <>
+                  {[['xlsx', 'Excel'], ['pdf', 'PDF']].map(([f, label]) => (
+                    <Button key={`sem${f}`} variant="outline" size="sm" onClick={() => download(false, f, undefined, { semAll: 1, semKey })}>
+                      <Download className="w-4 h-4 mr-1" /> {semKey} sem, all sections ({label})
+                    </Button>
+                  ))}
+                  {[['xlsx', 'Excel'], ['pdf', 'PDF']].map(([f, label]) => (
+                    <Button key={`be${f}`} variant="outline" size="sm" onClick={() => download(true, f, undefined, { program: 'be' })}>
+                      <Download className="w-4 h-4 mr-1" /> All BE ({label})
+                    </Button>
+                  ))}
+                  {meta.classes.some((c) => c.semKey.startsWith('M.Tech')) && [['xlsx', 'Excel'], ['pdf', 'PDF']].map(([f, label]) => (
+                    <Button key={`mt${f}`} variant="outline" size="sm" onClick={() => download(true, f, undefined, { program: 'mtech' })}>
+                      <Download className="w-4 h-4 mr-1" /> All M.Tech ({label})
+                    </Button>
+                  ))}
+                </>
+              ) : (
+                <>
+                  <Button variant="outline" size="sm" onClick={() => download(true)}>
+                    <Download className="w-4 h-4 mr-1" /> All lab rooms (Excel)
+                  </Button>
+                  <Button variant="outline" size="sm" onClick={() => download(true, 'pdf')}>
+                    <Download className="w-4 h-4 mr-1" /> All lab rooms (PDF)
+                  </Button>
+                </>
+              )}
             </>
           )}
         </div>
@@ -1170,6 +1197,46 @@ function readSignature(file) {
   });
 }
 
+// Turns a photo or scan of a signature into a clean PNG: the paper / grey box becomes transparent, only the ink
+// is kept (dark), and the picture is cropped to the signature. Prints sharply instead of as a grey rectangle.
+async function cleanSignatureImage(dataUrl) {
+  const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = dataUrl; });
+  const scale = Math.min(1, 700 / img.width);
+  const w = Math.max(1, Math.round(img.width * scale));
+  const h = Math.max(1, Math.round(img.height * scale));
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);
+  g.drawImage(img, 0, 0, w, h);
+  const d = g.getImageData(0, 0, w, h);
+  const lum = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) lum[i] = 0.299 * d.data[i * 4] + 0.587 * d.data[i * 4 + 1] + 0.114 * d.data[i * 4 + 2];
+  const sorted = Float32Array.from(lum).sort();
+  const ink = sorted[Math.floor(sorted.length * 0.01)];
+  const bg = sorted[Math.floor(sorted.length * 0.9)];
+  const lo = bg - 0.35 * (bg - ink);
+  const hi = bg - 0.7 * (bg - ink);
+  let x0 = w, y0 = h, x1 = 0, y1 = 0;
+  for (let i = 0; i < w * h; i++) {
+    const a = Math.max(0, Math.min(1, (lo - lum[i]) / Math.max(1, lo - hi)));
+    d.data[i * 4] = 10; d.data[i * 4 + 1] = 20; d.data[i * 4 + 2] = 90; // dark blue ink
+    d.data[i * 4 + 3] = Math.round(a * 255);
+    if (a > 0.25) {
+      const x = i % w; const y = Math.floor(i / w);
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    }
+  }
+  if (x1 <= x0 || y1 <= y0) return dataUrl; // nothing recognisable: keep the original
+  g.putImageData(d, 0, 0);
+  const pad = 6;
+  x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(w - 1, x1 + pad); y1 = Math.min(h - 1, y1 + pad);
+  const out = document.createElement('canvas');
+  out.width = x1 - x0 + 1; out.height = y1 - y0 + 1;
+  out.getContext('2d').drawImage(c, x0, y0, out.width, out.height, 0, 0, out.width, out.height);
+  return out.toDataURL('image/png');
+}
+
 function SignatureCard({ meta, params }) {
   const [sigs, setSigs] = useState(null);
 
@@ -1189,7 +1256,8 @@ function SignatureCard({ meta, params }) {
     e.target.value = '';
     if (!file) return;
     try {
-      await save({ ...sigs, [key]: await readSignature(file) });
+      const raw = await readSignature(file);
+      await save({ ...sigs, [key]: await cleanSignatureImage(raw).catch(() => raw) });
     } catch (err) {
       toast.error(err.message || 'Could not save the signature');
     }
@@ -1200,7 +1268,7 @@ function SignatureCard({ meta, params }) {
       <CardHeader>
         <CardTitle className="text-base">Signatures on the timetables</CardTitle>
         <CardDescription>
-          Upload a PNG, JPG or JPEG of the signature. A PNG with a transparent background looks best. It is printed on every class,
+          Upload a PNG, JPG or JPEG (a photo of the signature on white paper is fine). The background is removed automatically so only the ink prints; use Clean background on one already uploaded. It is printed on every class,
           individual and lab timetable (Excel and PDF) and carried over to the next semester.
         </CardDescription>
       </CardHeader>
@@ -1218,6 +1286,11 @@ function SignatureCard({ meta, params }) {
                   <Upload className="w-4 h-4 mr-1" /> {sigs[key] ? 'Replace' : 'Upload'}
                 </span>
               </label>
+              {sigs[key] && (
+                <Button size="sm" variant="outline" title="Remove the grey / white background so it prints as ink only" onClick={async () => save({ ...sigs, [key]: await cleanSignatureImage(sigs[key]).catch(() => sigs[key]) })}>
+                  Clean background
+                </Button>
+              )}
               {sigs[key] && (
                 <Button size="sm" variant="ghost" onClick={() => save({ ...sigs, [key]: '' })}>
                   <Trash2 className="w-4 h-4 mr-1" /> Remove

@@ -9,6 +9,7 @@ import User from '../models/User.js';
 import TimetableSettings from '../models/TimetableSettings.js';
 import { DEFAULT_COORDINATORS, withDefaultRooms, withDefaultLabs } from '../services/timetableDefaults.js';
 import { buildTimetableWorkbook, buildTimetablePdf } from '../services/timetableExport.js';
+import { timetableFileBase } from '../services/timetableFileName.js';
 import { buildTimetableDocx } from '../services/timetableDocx.js';
 import Subject from '../models/Subject.js';
 import Allocation from '../models/Allocation.js';
@@ -477,12 +478,17 @@ export const exportTimetable = async (req, res, next) => {
       section: req.query.section,
       id: req.query.id,
       room: req.query.room,
+      semAll: req.query.semAll === '1',
+      program: req.query.program,
     };
     const fmt = ['pdf', 'docx'].includes(req.query.format) ? req.query.format : 'xlsx';
     const buffer = fmt === 'pdf' ? await buildTimetablePdf(opts) : fmt === 'docx' ? await buildTimetableDocx(opts) : Buffer.from(await buildTimetableWorkbook(opts));
-    const name = `${type}${req.query.group ? '-' + req.query.group : ''}-timetable-${sc.academicYear}-${sc.semType}.${fmt}`;
+    const who = faculty.find((f) => String(f._id) === String(req.query.id));
+    const base = timetableFileBase({ ...opts, facultyName: who?.fullName });
+    const name = `${base}.${fmt}`;
     res.setHeader('Content-Type', { pdf: 'application/pdf', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }[fmt]);
-    res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
+    res.setHeader('Content-Disposition', `attachment; filename="${name.replace(/[^\x20-\x7e]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(name)}`);
+    res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition');
     res.send(buffer);
   } catch (e) {
     next(e);
