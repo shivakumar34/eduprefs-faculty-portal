@@ -139,11 +139,13 @@ export const getUser = async (req, res, next) => {
 // @access  Private/Admin
 export const updateUser = async (req, res, next) => {
   try {
-    const { fullName, email, role, department, designation, phone } = req.body;
+    const { fullName, email, role, department, designation, phone, facultyId } = req.body;
+    const set = { fullName, email, role, department, designation, phone, facultyId };
+    Object.keys(set).forEach((k) => set[k] === undefined && delete set[k]); // only change what was sent
 
     const user = await User.findByIdAndUpdate(
       req.params.id,
-      { fullName, email, role, department, designation, phone },
+      set,
       { new: true, runValidators: true }
     );
 
