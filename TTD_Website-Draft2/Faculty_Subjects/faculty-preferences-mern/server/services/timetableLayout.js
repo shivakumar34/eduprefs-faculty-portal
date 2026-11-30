@@ -27,7 +27,8 @@ const facultyNames = (s) => (s.faculty || []).map((f) => clean(f.fullName)).join
 // Build grid rows. Consecutive periods (same half of the day) that hold exactly the same set of
 // blocks are merged into one cell, so a 3-period lab shows as one wide cell.
 function gridRows(meta, slots, textFor) {
-  return meta.days.map((day, d) => {
+  return meta.days.map((day, di) => {
+    const d = meta.dayIndex ? meta.dayIndex[di] : di; // slot.day indexes the full week even when some days are hidden
     const cells = [];
     const perPeriod = meta.periods.map((p) => {
       const here = slots.filter((s) => s.day === d && s.period === p.n);
@@ -152,6 +153,10 @@ function classSheet(meta, slots, settings, semKey, section) {
   const cls = (settings.classes || []).find((c) => c.semKey === semKey && c.section === section) || {};
 
   const subjectRows = subjectTable(mine, semKey);
+  // Only the class's working days are printed (e.g. VIII sem: 3 days); a day that already has a period is always kept
+  const used = new Set(mine.map((s) => s.day));
+  const keep = meta.days.map((d, i) => i).filter((i) => !cls.days?.length || cls.days.includes(meta.days[i]) || used.has(i));
+  const m = { ...meta, days: keep.map((i) => meta.days[i]), dayIndex: keep };
 
   const inch = [
     personRow('Class Incharge', cls.classIncharge || {}),
@@ -170,8 +175,8 @@ function classSheet(meta, slots, settings, semKey, section) {
       `Class Time Table for the AY ${meta.academicYear} ${meta.semType.toUpperCase()} Semester`,
     ],
     infoLine: [`Class: ${semKey.startsWith('M.Tech') ? 'M.Tech - ' + semKey.slice(7) : 'BE - ' + semKey} Semester ${section}`, `W.E.F.: ${settings.wef || ''}`, `Room No: ${cls.room || ''}`],
-    ...common(meta),
-    rows: gridRows(meta, mine, (s) => `${classLabel(s)}${batchSuffix(s)}`),
+    ...common(m),
+    rows: gridRows(m, mine, (s) => `${classLabel(s)}${batchSuffix(s)}`),
     tables: [
       { head: [['Sub-Code', 1], ['Course Name', 2], ['Name of the Faculty', 2], ['Mail ID', 2], ['Mobile Number', 1]], rows: subjectRows },
       { band: 'Incharges and Co Ordinators', head: [['', 3], ['Name of the Faculty', 2], ['Mail ID', 2], ['Mobile Number', 1]], rows: [...inch, ...mentors] },

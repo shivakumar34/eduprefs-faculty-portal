@@ -903,6 +903,30 @@ function SettingsCard({ meta, params, semKey, section }) {
         </div>
 
         <div>
+          <Label>Working days printed for {semKey} {section}</Label>
+          <div className="flex gap-3 flex-wrap mt-1">
+            {(meta.days || []).map((d) => {
+              const on = !cls.days?.length || cls.days.includes(d);
+              return (
+                <label key={d} className="flex items-center gap-1 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={on}
+                    onChange={(e) => {
+                      const cur = cls.days?.length ? cls.days : meta.days;
+                      const next = e.target.checked ? [...cur, d] : cur.filter((x) => x !== d);
+                      setCls({ days: next.length === meta.days.length ? [] : meta.days.filter((x) => next.includes(x)) });
+                    }}
+                  />
+                  {d}
+                </label>
+              );
+            })}
+          </div>
+          <p className="text-xs text-muted-foreground mt-1">Untick the days this class has no classes (e.g. VIII sem: only 3 days). Those rows are left out of the printed Excel/PDF. A day that already has a period is always kept. Save settings after changing.</p>
+        </div>
+
+        <div>
           <Label>Class in-charge ({semKey} {section})</Label>
           <div className="grid grid-cols-3 gap-2">
             {['name', 'email', 'phone'].map((k) => (

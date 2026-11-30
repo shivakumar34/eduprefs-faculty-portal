@@ -126,3 +126,15 @@ test('a mentoring hour shows in the class timetable and in the mentor\'s individ
   assert.match(await text({ type: 'class', semKey: 'III', section: 'IT-1', settings: {} }), /MENTORING/);
   assert.match(await text({ type: 'faculty', id: 'f1', settings: {} }), /MENTORING III SEM IT-1/);
 });
+
+test('a class with working days set prints only those days (and any day that has a period)', async () => {
+  const slot = { day: 3, period: 1, kind: 'theory', title: 'JP', semKey: 'III', section: 'IT-1', blockId: 'w', faculty: [f1] };
+  const settings = { classes: [{ semKey: 'III', section: 'IT-1', days: ['MON', 'TUE', 'WED'] }] };
+  const wb = await load(await buildTimetableWorkbook({ type: 'class', meta, slots: [slot], faculty: [f1], semKey: 'III', section: 'IT-1', settings }));
+  const out = [];
+  wb.worksheets[0].eachRow((r) => out.push(r.values.map(String).join('|')));
+  const all = out.join('\n');
+  assert.match(all, /MONDAY/);
+  assert.match(all, /THURSDAY/);          // has a period, so kept
+  assert.ok(!/FRIDAY/.test(all) && !/SATURDAY/.test(all));
+});
