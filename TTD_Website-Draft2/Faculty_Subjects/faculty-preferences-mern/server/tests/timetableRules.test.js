@@ -146,3 +146,21 @@ test('six periods a day: one theory plus labs or all labs gives a warning, more 
   const bad = checkPlacement([x(1, 'lab', 'IT-1'), x(2, 'lab', 'IT-1'), x(3, 'lab', 'IT-1'), x(5, 'theory', 'IT-1'), x(6, 'lab', 'IT-1')], [x(4, 'theory', 'IT-2')]);
   assert.ok(bad.errors.some((y) => y.code === 'max-per-day' || y.code === 'consecutive-theory'));
 });
+
+import { workloadOf } from '../services/timetableLayout.js';
+import { facultyLoadByDay as loadByDay } from '../services/timetableRules.js';
+test('a combined elective (two sections, same period) counts as one period of the faculty', () => {
+  const f = { _id: 'f1' };
+  const slot = (section, period, day = 0) => ({ day, period, kind: 'elective', semKey: 'VI', section, faculty: ['f1'], blockId: `${section}${period}${day}` });
+  const entries = [slot('IT-1', 1), slot('IT-2', 1), slot('IT-1', 2), slot('IT-2', 2), slot('IT-1', 3), slot('IT-2', 3)];
+  assert.equal(workloadOf(entries, f).theory, 3);
+  assert.equal(loadByDay(entries, 'f1')[0], 3);
+});
+
+test('combined elective does not use up the daily cap', () => {
+  const slot = (section, period) => ({ day: 0, period, kind: 'elective', semKey: 'VI', section, faculty: ['f1'], blockId: `${section}${period}` });
+  // 3 periods combined for IT-1 and IT-2 = 3 periods; two more single periods the same day are still allowed
+  const existing = [slot('IT-1', 1), slot('IT-2', 1), slot('IT-1', 3), slot('IT-2', 3), slot('IT-1', 5), slot('IT-2', 5)];
+  const r = checkPlacement(existing, [{ day: 0, period: 6, kind: 'lab', semKey: 'IV', section: 'IT-3', faculty: ['f1'], room: 'IT-LAB-1' }]);
+  assert.ok(!r.errors.some((e) => e.code === 'max-per-day'), JSON.stringify(r.errors));
+});

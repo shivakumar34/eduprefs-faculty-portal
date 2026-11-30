@@ -189,7 +189,15 @@ function classSheet(meta, slots, settings, semKey, section) {
 // Workload of one faculty member as printed in the individual timetable. Theory, practical and mentoring
 // hours are counted from the timetable; project hours (when set by hand) and admin / other load are entered by hand.
 export function workloadOf(slots, f, settings = {}) {
-  const mine = slots.filter((s) => (s.faculty || []).some((x) => idOf(x) === idOf(f)));
+  // a combined class (the same elective for two sections in one period) is one period of this faculty
+  const seen = new Set();
+  const mine = slots.filter((s) => {
+    if (!(s.faculty || []).some((x) => idOf(x) === idOf(f))) return false;
+    const k = `${s.day}-${s.period}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
   const count = (kinds) => mine.filter((s) => kinds.includes(s.kind)).length;
   const manual = (settings.workload || []).find((w) => String(w.faculty) === idOf(f)) || {};
   // periods taught for another department / first year (kind external) count as theory, or practical when the label has LAB
