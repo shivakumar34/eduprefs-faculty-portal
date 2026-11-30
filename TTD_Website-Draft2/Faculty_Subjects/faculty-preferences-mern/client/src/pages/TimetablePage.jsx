@@ -409,6 +409,7 @@ export default function TimetablePage() {
       {isAdmin && view === 'faculty' && <FacultyOrderCard faculty={faculty} onSaved={refreshFaculty} />}
       {isAdmin && <SignatureCard key={`sig-${meta.academicYear}-${meta.semType}`} meta={meta} params={params} />}
       {isAdmin && <ImportCard meta={meta} params={params} onDone={load} />}
+      {isAdmin && <SchemeCard onDone={load} />}
       {isAdmin && view === 'room' && room && <LabDetailsCard key={`lab-${room}-${meta.academicYear}-${meta.semType}`} meta={meta} params={params} room={room} />}
       {isAdmin && view === 'class' && <SettingsCard key={`${meta.academicYear}-${meta.semType}`} meta={meta} params={params} semKey={semKey} section={section} />}
 
@@ -1092,6 +1093,250 @@ function ImportCard({ meta, params, onDone }) {
                   ))}
                 </tbody>
               </table>
+            </div>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+// Scheme (syllabus course list) of each class. Upload the scheme PDF or the Excel template, check what was read,
+// then save: the Course drop-down of the timetable and the printed codes and names follow it.
+const SCHEME_CLASSES = ['II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'M.Tech I', 'M.Tech II', 'M.Tech III', 'M.Tech IV'];
+const SCHEME_TYPES = [
+  ['core', 'Theory'],
+  ['pe', 'Prof./Program elective'],
+  ['oe', 'Open elective'],
+  ['lab', 'Lab'],
+  ['project', 'Project / seminar'],
+];
+const STATUS_CLS = { new: 'bg-emerald-100 text-emerald-800', changed: 'bg-amber-100 text-amber-800', same: 'bg-slate-100 text-slate-600' };
+
+function SchemeCard({ onDone }) {
+  const [list, setList] = useState([]);
+  const [preview, setPreview] = useState(null); // { fileName, source, sems[], warnings[] }
+  const [busy, setBusy] = useState(false);
+
+  const loadList = useCallback(() => api.get('/timetable/scheme/all').then((r) => setList(r.data.data)).catch(() => {}), []);
+  useEffect(() => {
+    loadList();
+  }, [loadList]);
+
+  const download = async () => {
+    const res = await api.get('/timetable/scheme/template', { responseType: 'blob' });
+    const url = URL.createObjectURL(res.data);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'scheme-template.xlsx';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const onFile = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const fd = new FormData();
+    fd.append('file', file);
+    setBusy(true);
+    try {
+      // the api instance defaults to JSON; multipart makes axios send the file itself
+      const res = await api.post('/timetable/scheme/preview', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
+      setPreview({ fileName: res.data.fileName, source: res.data.source, sems: res.data.data, warnings: res.data.warnings || [] });
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not read this file');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const setSem = (si, patch) => setPreview((p) => ({ ...p, sems: p.sems.map((s, i) => (i === si ? { ...s, ...patch } : s)) }));
+  const setCourse = (si, ci, patch) =>
+    setPreview((p) => ({
+      ...p,
+      sems: p.sems.map((s, i) => (i === si ? { ...s, courses: s.courses.map((c, j) => (j === ci ? { ...c, ...patch } : c)) } : s)),
+    }));
+
+  const save = async () => {
+    setBusy(true);
+    try {
+      const res = await api.post('/timetable/scheme/commit', {
+        fileName: preview.fileName,
+        source: preview.source,
+        sems: preview.sems.map((s) => ({
+          semKey: s.semKey,
+          regulation: s.regulation,
+          groups: s.groups,
+          courses: s.courses.map((c) => ({ code: c.code, name: c.name, abbr: c.abbr, type: c.type, group: c.group, hours: c.hours, ltp: c.ltp, credits: c.credits, include: c.include })),
+        })),
+      });
+      toast.success(`Scheme saved for ${res.data.saved.map((x) => `${x.semKey} (${x.courses})`).join(', ')}`);
+      res.data.orphan?.forEach((o) => toast.warning(`${o.semKey}: ${o.slots} placed period(s) use a course that is not in the new scheme. They keep printing as before.`));
+      setPreview(null);
+      loadList();
+      onDone?.();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not save the scheme');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const reset = async (semKey) => {
+    if (!window.confirm(`Go back to the built-in scheme of ${semKey}?`)) return;
+    await api.delete(`/timetable/scheme/${encodeURIComponent(semKey)}`);
+    toast.success(`${semKey}: built-in scheme restored`);
+    loadList();
+    onDone?.();
+  };
+
+  return (
+    <Card className="mt-4">
+      <CardHeader>
+        <CardTitle className="text-base">Schemes (course lists of each semester)</CardTitle>
+        <CardDescription>
+          Upload the scheme PDF (or the Excel template) of a semester. You check what was read before anything is saved. The Course list of the
+          Allot dialog and the codes and names printed in the timetables then follow it.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="flex flex-wrap gap-2">
+          <label className="inline-flex">
+            <input type="file" accept=".pdf,.xlsx,.xls,.csv" className="hidden" onChange={onFile} disabled={busy} />
+            <span className="inline-flex items-center gap-2 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground cursor-pointer">
+              <Upload className="h-4 w-4" /> {busy && !preview ? 'Reading…' : 'Upload scheme (PDF / Excel)'}
+            </span>
+          </label>
+          <Button variant="outline" onClick={download}>
+            <Download className="h-4 w-4 mr-1" /> Excel template (current schemes)
+          </Button>
+        </div>
+
+        {!preview && (
+          <div className="overflow-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-left border-b text-muted-foreground">
+                  <th className="p-1">Class</th>
+                  <th className="p-1">Regulation</th>
+                  <th className="p-1">Courses</th>
+                  <th className="p-1">Scheme in use</th>
+                  <th className="p-1" />
+                </tr>
+              </thead>
+              <tbody>
+                {list.map((r) => (
+                  <tr key={r.semKey} className="border-b">
+                    <td className="p-1 font-medium">{r.semKey}</td>
+                    <td className="p-1">{r.regulation || '-'}</td>
+                    <td className="p-1">{r.courses || '-'}</td>
+                    <td className="p-1 text-muted-foreground">
+                      {r.source === 'uploaded' ? `Uploaded${r.fileName ? ` (${r.fileName})` : ''}` : r.source === 'built-in' ? 'Built-in' : 'None yet, upload one'}
+                    </td>
+                    <td className="p-1 text-right">
+                      {r.source === 'uploaded' && r.builtIn && (
+                        <Button size="sm" variant="ghost" onClick={() => reset(r.semKey)}>
+                          Back to built-in
+                        </Button>
+                      )}
+                      {r.source === 'uploaded' && !r.builtIn && (
+                        <Button size="sm" variant="ghost" onClick={() => reset(r.semKey)}>
+                          Remove
+                        </Button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {preview && (
+          <div className="space-y-4">
+            <p className="text-sm">
+              Read from <b>{preview.fileName}</b>. Correct anything that is wrong, untick courses you do not need, then save. Saving replaces the
+              scheme of that class.
+            </p>
+            {preview.warnings.map((w, i) => (
+              <p key={i} className="text-xs text-amber-700 flex gap-1"><AlertTriangle className="h-3 w-3 mt-0.5" /> {w}</p>
+            ))}
+            {preview.sems.map((s, si) => (
+              <div key={si} className="border rounded-md p-3 space-y-2">
+                <div className="flex flex-wrap items-end gap-3">
+                  <div>
+                    <Label className="text-xs">Class</Label>
+                    <select className={`${selectCls} w-36`} value={s.semKey} onChange={(e) => setSem(si, { semKey: e.target.value })}>
+                      {!SCHEME_CLASSES.includes(s.semKey) && <option value={s.semKey}>{s.semKey} (not a class here)</option>}
+                      {SCHEME_CLASSES.map((k) => (
+                        <option key={k} value={k}>{k}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <Label className="text-xs">Regulation</Label>
+                    <Input className="w-28" value={s.regulation || ''} onChange={(e) => setSem(si, { regulation: e.target.value })} />
+                  </div>
+                  <p className="text-xs text-muted-foreground pb-2">
+                    {s.courses.filter((c) => c.include).length} of {s.courses.length} courses used
+                    {s.hasExisting ? ' · replaces the scheme now in use' : ' · no scheme in use yet'}
+                  </p>
+                </div>
+                {s.warnings?.map((w, i) => (
+                  <p key={i} className="text-xs text-amber-700">{w}</p>
+                ))}
+                <div className="overflow-auto">
+                  <table className="w-full text-xs">
+                    <thead>
+                      <tr className="text-left border-b text-muted-foreground">
+                        <th className="p-1 w-8">Use</th>
+                        <th className="p-1">Code</th>
+                        <th className="p-1">Course name (as in the scheme)</th>
+                        <th className="p-1">Short name</th>
+                        <th className="p-1">Type</th>
+                        <th className="p-1">Group</th>
+                        <th className="p-1">Hrs</th>
+                        <th className="p-1">Status</th>
+                        <th className="p-1">In EduPrefs</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {s.courses.map((c, ci) => (
+                        <tr key={ci} className={`border-b ${c.include ? '' : 'opacity-50'}`}>
+                          <td className="p-1"><input type="checkbox" checked={c.include} onChange={(e) => setCourse(si, ci, { include: e.target.checked })} /></td>
+                          <td className="p-1"><Input className="h-8 w-28 text-xs" value={c.code} onChange={(e) => setCourse(si, ci, { code: e.target.value })} /></td>
+                          <td className="p-1"><Input className="h-8 min-w-64 text-xs" value={c.name} onChange={(e) => setCourse(si, ci, { name: e.target.value })} /></td>
+                          <td className="p-1"><Input className="h-8 w-24 text-xs" value={c.abbr} onChange={(e) => setCourse(si, ci, { abbr: e.target.value.toUpperCase() })} /></td>
+                          <td className="p-1">
+                            <select className={`${selectCls} h-8 text-xs w-44`} value={c.type} onChange={(e) => setCourse(si, ci, { type: e.target.value })}>
+                              {SCHEME_TYPES.map(([v, l]) => (
+                                <option key={v} value={v}>{l}</option>
+                              ))}
+                            </select>
+                          </td>
+                          <td className="p-1"><Input className="h-8 w-20 text-xs" value={c.group || ''} onChange={(e) => setCourse(si, ci, { group: e.target.value.toUpperCase() })} /></td>
+                          <td className="p-1">{c.hours || '-'}</td>
+                          <td className="p-1">
+                            <span className={`rounded px-1.5 py-0.5 ${STATUS_CLS[c.status] || ''}`}>{c.status}</span>
+                            {c.was && <div className="text-muted-foreground">was: {c.was.name}</div>}
+                          </td>
+                          <td className="p-1">{c.subject ? <span title={c.subject.name}>✓ {c.subject.name}</span> : <span className="text-muted-foreground">not found</span>}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                {s.removed?.length > 0 && (
+                  <p className="text-xs text-amber-700">
+                    In the scheme now in use but not in this file (they will be removed): {s.removed.map((c) => `${c.code} ${c.name}`).join(', ')}
+                  </p>
+                )}
+              </div>
+            ))}
+            <div className="flex gap-2">
+              <Button onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save scheme'}</Button>
+              <Button variant="outline" onClick={() => setPreview(null)} disabled={busy}>Cancel</Button>
             </div>
           </div>
         )}

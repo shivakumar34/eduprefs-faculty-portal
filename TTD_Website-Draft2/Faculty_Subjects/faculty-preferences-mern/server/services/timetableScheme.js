@@ -114,17 +114,27 @@ export const SCHEMES = {
   },
 };
 
-export const schemeFor = (semKey) => SCHEMES[semKey] || null;
+// Schemes uploaded by the admin replace the built-in one of their class. The controller refreshes them from the
+// database (setSchemeOverrides); everything below reads through `scheme()` so both kinds behave the same.
+let overrides = {};
+export const setSchemeOverrides = (docs = []) => {
+  overrides = Object.fromEntries(
+    docs.map((d) => [d.semKey, { regulation: d.regulation || '', groups: d.groups || {}, courses: (d.courses || []).map((c) => ({ ...c })) }])
+  );
+};
+const scheme = (semKey) => overrides[semKey] || SCHEMES[semKey] || null;
+export const isUploaded = (semKey) => !!overrides[semKey];
+export const schemeFor = (semKey) => scheme(semKey);
 
 export function findCourse(semKey, code) {
-  const s = SCHEMES[semKey];
+  const s = scheme(semKey);
   const i = s ? s.courses.findIndex((x) => x.code === code) : -1;
   return i < 0 ? null : { ...s.courses[i], order: i, groupTitle: s.groups?.[s.courses[i].group] };
 }
 
 // Same course across semesters (e.g. DL in M.Tech) must be looked up with the class, so slots keep the code only.
 export function groupTitleOf(semKey, group) {
-  return SCHEMES[semKey]?.groups?.[group] || group || '';
+  return scheme(semKey)?.groups?.[group] || group || '';
 }
 
 // Words dropped when matching a scheme course with an EduPrefs subject that merges theory and lab
@@ -140,7 +150,7 @@ export const baseName = (name = '') =>
 
 // Courses of a class, each with the EduPrefs subject it matches (by name or code), for faculty suggestions.
 export function courseList(semKey, subjects = []) {
-  const s = SCHEMES[semKey];
+  const s = scheme(semKey);
   if (!s) return null;
   const byName = new Map();
   const byCode = new Map();
@@ -159,7 +169,7 @@ export function courseList(semKey, subjects = []) {
 // code or subject name so the timetable still prints the scheme code and exact name.
 export function inferCourse(slot) {
   if (slot.courseCode || !['theory', 'lab', 'elective', 'project'].includes(slot.kind)) return slot;
-  const s = SCHEMES[slot.semKey];
+  const s = scheme(slot.semKey);
   if (!s) return slot;
   const types = { theory: ['core'], elective: ['pe', 'oe'], lab: ['lab', 'project'], project: ['project', 'lab'] }[slot.kind];
   const pool = s.courses.filter((c) => types.includes(c.type));
