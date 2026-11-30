@@ -8,7 +8,7 @@ import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
 import { Badge } from '../../components/ui/badge';
-import { Users, Upload, UserPlus, Trash2, History, CheckCircle, ShieldAlert, KeyRound } from 'lucide-react';
+import { Users, Upload, UserPlus, Trash2, History, CheckCircle, ShieldAlert, KeyRound, Pencil } from 'lucide-react';
 
 const initialForm = {
   fullName: '',
@@ -30,6 +30,23 @@ const AdminTeachersPage = () => {
   const [form, setForm] = useState(initialForm);
   const [creating, setCreating] = useState(false);
   const [toggling, setToggling] = useState('');
+  const [editing, setEditing] = useState(null); // teacher being edited
+  const [savingEdit, setSavingEdit] = useState(false);
+  const saveEdit = async () => {
+    if (!editing.fullName?.trim() || !editing.email?.trim()) { toast.error('Name and email are required'); return; }
+    setSavingEdit(true);
+    try {
+      const { _id, fullName, email, facultyId, department, designation, phone } = editing;
+      const res = await api.put(`/users/${_id}`, { fullName: fullName.trim(), email: email.trim(), facultyId, department, designation, phone });
+      setTeachers((prev) => prev.map((t) => (t._id === _id ? { ...t, ...res.data.data } : t)));
+      toast.success('Teacher details updated');
+      setEditing(null);
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Update failed');
+    } finally {
+      setSavingEdit(false);
+    }
+  };
   const [bulkUploading, setBulkUploading] = useState(false);
   const [uploadResults, setUploadResults] = useState(null);
   const [showUploadModal, setShowUploadModal] = useState(false);
@@ -635,6 +652,15 @@ const AdminTeachersPage = () => {
                           </td>
                           <td className="px-4 py-3 text-right">
                             <div className="flex items-center justify-end gap-2">
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className="h-8 px-2"
+                                title="Edit name, email, department, phone"
+                                onClick={() => setEditing({ ...teacher })}
+                              >
+                                <Pencil className="w-3.5 h-3.5 mr-1" /> Edit
+                              </Button>
                               {hasPreference && (
                                 <Button
                                   variant="outline"
@@ -686,7 +712,25 @@ const AdminTeachersPage = () => {
         </Card>
       </div>
 
-      
+      {editing && (
+        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={() => setEditing(null)}>
+          <div className="bg-white rounded-lg shadow-xl w-full max-w-lg p-5 space-y-3" onClick={(e) => e.stopPropagation()}>
+            <h3 className="font-semibold text-lg">Edit teacher</h3>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="col-span-2"><Label>Full name (e.g. Dr. A. Name)</Label><Input value={editing.fullName || ''} onChange={(e) => setEditing({ ...editing, fullName: e.target.value })} /></div>
+              <div className="col-span-2"><Label>Email</Label><Input type="email" value={editing.email || ''} onChange={(e) => setEditing({ ...editing, email: e.target.value })} /></div>
+              <div><Label>Faculty ID</Label><Input value={editing.facultyId || ''} onChange={(e) => setEditing({ ...editing, facultyId: e.target.value })} /></div>
+              <div><Label>Phone</Label><Input value={editing.phone || ''} onChange={(e) => setEditing({ ...editing, phone: e.target.value })} /></div>
+              <div><Label>Department</Label><Input value={editing.department || ''} onChange={(e) => setEditing({ ...editing, department: e.target.value })} /></div>
+              <div><Label>Designation</Label><Input value={editing.designation || ''} onChange={(e) => setEditing({ ...editing, designation: e.target.value })} /></div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button variant="outline" onClick={() => setEditing(null)}>Cancel</Button>
+              <Button onClick={saveEdit} disabled={savingEdit}>{savingEdit ? 'Saving...' : 'Save'}</Button>
+            </div>
+          </div>
+        </div>
+      )}
     </DashboardLayout>
   );
 };
