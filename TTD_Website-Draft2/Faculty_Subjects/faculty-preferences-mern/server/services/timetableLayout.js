@@ -328,9 +328,15 @@ function roomSheet(meta, slots, room, settings = {}) {
   };
 }
 
-function buildSheetsRaw({ type, meta, slots, faculty = [], settings = {}, all, group, semKey, section, id, room }) {
+function buildSheetsRaw({ type, meta, slots, faculty = [], settings = {}, all, group, semKey, section, id, room, semAll, program }) {
   if (type === 'class') {
-    const targets = all ? meta.classes.flatMap((c) => c.sections.map((s) => [c.semKey, s])) : [[semKey, section]];
+    const mtech = (k) => k.startsWith('M.Tech');
+    const pick = meta.classes.filter((c) => (program === 'mtech' ? mtech(c.semKey) : program === 'be' ? !mtech(c.semKey) : true));
+    const targets = semAll
+      ? (meta.classes.find((c) => c.semKey === semKey)?.sections || []).map((s) => [semKey, s])
+      : all
+        ? pick.flatMap((c) => c.sections.map((s) => [c.semKey, s]))
+        : [[semKey, section]];
     return targets.map(([k, s]) => classSheet(meta, slots, settings, k, s));
   }
   if (type === 'faculty') {
@@ -349,7 +355,8 @@ export function buildSheets(opts) {
   const sheets = buildSheetsRaw(opts);
   const signatures = (opts.settings && opts.settings.signatures) || {};
   sheets.forEach((sh) => {
-    sh.signatures = signatures;
+    // individual timetables keep the two labels but carry no signature pictures
+    sh.signatures = opts.type === 'faculty' ? {} : signatures;
   });
   return sheets;
 }

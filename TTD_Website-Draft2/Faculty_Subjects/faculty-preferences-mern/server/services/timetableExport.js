@@ -19,7 +19,7 @@ const STACKED_LUNCH = 'L\nU\nN\nC\nH\n\nB\nR\nE\nA\nK';
 // A4 in points and the margins used for printing (inches), so the sheet can be sized to fill it.
 const PAGE = { portrait: { w: 595.3, h: 841.9 }, landscape: { w: 841.9, h: 595.3 } };
 const MARGIN_IN = { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5 };
-const SIGN_BOX = { w: 230, h: 84 }; // px, max size of a signature picture
+const SIGN_BOX = { w: 175, h: 64 }; // px, max size of a signature picture
 
 // Excel column width units -> points
 const unitPts = (u) => (7 * u + 5) * 0.75;
@@ -94,7 +94,7 @@ function drawExcel(wb, sh, ctx = {}) {
     40 + // two header rows
     10 + // gap after grid
     sh.tables.reduce((a, t, ti) => a + (t.band ? 19 : 0) + 20 + heights[ti].reduce((x, y) => x + y, 0) + 8, 0) +
-    (SIGN_BOX.h * 0.75 + 4) + // signature row
+    (sig.left || sig.right ? SIGN_BOX.h * 0.75 + 4 : 10) + // signature row
     34 + // label rows
     (sh.details || []).length * 19;
   const dayH = Math.max(36, Math.min(landscape ? 100 : 110, (availH / scale - fixed) / sh.days.length));
@@ -255,7 +255,7 @@ function drawExcel(wb, sh, ctx = {}) {
   // ---- signatures: Time Table in-charge on the left, HOD on the right ----
   const signRow = r;
   const labelRow = r + 1;
-  ws.getRow(signRow).height = SIGN_BOX.h * 0.75 + 4;
+  ws.getRow(signRow).height = sig.left || sig.right ? SIGN_BOX.h * 0.75 + 4 : 10;
   ws.getRow(labelRow).height = 34;
   ws.mergeCells(labelRow, 1, labelRow, 3);
   ws.getCell(labelRow, 1).value = sh.footerLeft || 'Time table Incharges';
@@ -343,7 +343,7 @@ function pdfPage(doc, sh, ctx = {}) {
 
   const sigL = decodeImage(sh.signatures?.ttIncharge);
   const sigR = decodeImage(sh.signatures?.hod);
-  const SIGN_H = 62;
+  const SIGN_H = sigL || sigR ? 46 : 12;
 
   const natural = (k) => {
     const tables = sh.tables.reduce(
@@ -457,8 +457,8 @@ function pdfPage(doc, sh, ctx = {}) {
 
   // signatures: Time Table in-charge left, HOD right
   const sy = y + 2;
-  if (sigL) doc.image(sigL.buffer, xOf(1) + 4, sy, { fit: [200, SIGN_H * k] });
-  if (sigR) doc.image(sigR.buffer, xOf(6) + wOf(6, 3) - 204, sy, { fit: [200, SIGN_H * k], align: 'right' });
+  if (sigL) doc.image(sigL.buffer, xOf(1) + 4, sy, { fit: [150, SIGN_H * k] });
+  if (sigR) doc.image(sigR.buffer, xOf(6) + wOf(6, 3) - 154, sy, { fit: [150, SIGN_H * k], align: 'right' });
   doc.fillColor('#000').font(F.b).fontSize(10.5 * k);
   doc.text(sh.footerLeft || 'Time table Incharges', xOf(1) + 4, sy + SIGN_H * k + 4, { width: wOf(1, 3), align: 'left' });
   doc.text(sh.footer, xOf(6), sy + SIGN_H * k + 4, { width: wOf(6, 3) - 4, align: 'right' });
