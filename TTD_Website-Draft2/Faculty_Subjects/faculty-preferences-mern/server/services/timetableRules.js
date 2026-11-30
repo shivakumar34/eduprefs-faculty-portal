@@ -129,26 +129,25 @@ export function checkPlacement(existing, proposed, opts = {}) {
     }
   }
 
-  // Max periods per day for each faculty member (blocked/external slots count as periods)
+  // Max periods per day for each faculty member (blocked/external slots count as periods).
+  // A combined class (same elective for two sections in one period) is one period of the faculty, not two.
   const facultyIds = new Set(proposed.flatMap((p) => (p.faculty || []).map(idOf)));
   for (const fid of facultyIds) {
-    const byDay = new Map();
-    for (const e of others) {
-      if ((e.faculty || []).map(idOf).includes(fid)) {
-        byDay.set(e.day, (byDay.get(e.day) || 0) + 1);
+    const mineOf = (list) => list.filter((e) => (e.faculty || []).map(idOf).includes(fid));
+    const periodsOf = (day) => {
+      const m = new Map(); // period -> is it only lab work
+      for (const e of [...mineOf(others), ...mineOf(proposed)].filter((x) => x.day === day)) {
+        m.set(e.period, (m.get(e.period) ?? true) && e.kind === 'lab');
       }
-    }
-    const added = new Map();
-    for (const p of proposed) {
-      if ((p.faculty || []).map(idOf).includes(fid)) added.set(p.day, (added.get(p.day) || 0) + 1);
-    }
-    for (const [day, n] of added) {
-      const total = (byDay.get(day) || 0) + n;
+      return m;
+    };
+    for (const day of new Set(mineOf(proposed).map((p) => p.day))) {
+      const periods = periodsOf(day);
+      const total = periods.size;
       if (total > MAX_PERIODS_PER_DAY) {
         // All six periods in a day are allowed only when at most one of them is not a lab
         // (one theory + labs, or all labs); even then the coordinator is asked to confirm.
-        const day6 = [...others, ...proposed].filter((e) => e.day === day && (e.faculty || []).map(idOf).includes(fid));
-        const notLab = day6.filter((e) => e.kind !== 'lab').length;
+        const notLab = [...periods.values()].filter((onlyLab) => !onlyLab).length;
         if (total === PERIODS_PER_DAY && notLab <= 1) {
           warnings.push({
             code: 'six-periods',
@@ -226,8 +225,12 @@ export function checkPlacement(existing, proposed, opts = {}) {
 /** Periods taken per faculty per day, for the workload/availability panel. */
 export function facultyLoadByDay(entries, facultyId) {
   const out = Array(DAYS.length).fill(0);
+  const seen = new Set(); // a combined class (two sections, one period) is one period
   for (const e of entries) {
-    if ((e.faculty || []).map(idOf).includes(idOf(facultyId))) out[e.day] += 1;
+    if ((e.faculty || []).map(idOf).includes(idOf(facultyId)) && !seen.has(`${e.day}-${e.period}`)) {
+      seen.add(`${e.day}-${e.period}`);
+      out[e.day] += 1;
+    }
   }
   return out;
 }
