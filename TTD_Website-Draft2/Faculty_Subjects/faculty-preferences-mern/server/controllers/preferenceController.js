@@ -1,4 +1,5 @@
 import Preference from '../models/Preference.js';
+import { hasAccess } from '../services/access.js';
 import User from '../models/User.js';
 import Subject from '../models/Subject.js';
 import Allocation from '../models/Allocation.js';
@@ -33,7 +34,7 @@ export const getPreference = async (req, res, next) => {
   try {
     const { teacherId } = req.params;
 
-    if (req.user.id !== teacherId && req.user.role !== 'admin') {
+    if (req.user.id !== teacherId && !hasAccess(req.user, 'allocations')) {
       return res.status(403).json({
         success: false,
         message: 'Not authorized to access this preference',
@@ -160,7 +161,7 @@ export const deletePreference = async (req, res, next) => {
       return res.status(404).json({ success: false, message: 'Preference not found' });
     }
 
-    if (preference.teacher.toString() !== req.user.id && req.user.role !== 'admin') {
+    if (preference.teacher.toString() !== req.user.id && !hasAccess(req.user, 'allocations')) {
       return res.status(403).json({ success: false, message: 'Not authorized to delete this preference' });
     }
 

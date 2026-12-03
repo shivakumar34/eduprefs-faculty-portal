@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { DashboardLayout } from '../../components/DashboardLayout';
+import { useAuth } from '../../contexts/AuthContext';
 import api from '../../utils/api';
 import { toast } from 'sonner';
 import * as XLSX from 'xlsx';
@@ -8,7 +9,20 @@ import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
 import { Badge } from '../../components/ui/badge';
-import { Users, Upload, UserPlus, Trash2, History, CheckCircle, ShieldAlert, KeyRound, Pencil } from 'lucide-react';
+import { Users, Upload, UserPlus, Trash2, History, CheckCircle, ShieldAlert, KeyRound, Pencil, X } from 'lucide-react';
+
+// What a teacher can be allowed to manage besides their own faculty work (checked again on the server)
+const ACCESS_AREAS = [
+  ['timetable', 'Timetable', 'Allot periods, settings, signatures, schemes, import and download all timetables'],
+  ['allocations', 'Subject allocation', 'Subjects, preference forms, submissions and allocating subjects to faculty'],
+  ['users', 'Teachers', 'Add, edit, reset passwords and delete teachers'],
+];
+const ACCESS_PRESETS = [
+  { label: 'HOD (everything)', access: ['timetable', 'allocations', 'users'], role: 'HOD' },
+  { label: 'Timetable coordinator', access: ['timetable'], role: 'Timetable Coordinator' },
+  { label: 'Subject allocation in-charge', access: ['allocations'], role: 'Subject Allocation In-charge' },
+  { label: 'Faculty only (no extra access)', access: [], role: '' },
+];
 
 const initialForm = {
   fullName: '',
@@ -21,6 +35,9 @@ const initialForm = {
 };
 
 const AdminTeachersPage = () => {
+  const { user: me } = useAuth();
+  const canGrant = me?.role === 'admin'; // only an admin gives access and roles
+  const [newRole, setNewRole] = useState('');
   const [teachers, setTeachers] = useState([]);
   const [preferences, setPreferences] = useState([]);
   const [allocations, setAllocations] = useState([]);
@@ -36,8 +53,13 @@ const AdminTeachersPage = () => {
     if (!editing.fullName?.trim() || !editing.email?.trim()) { toast.error('Name and email are required'); return; }
     setSavingEdit(true);
     try {
-      const { _id, fullName, email, facultyId, department, designation, phone } = editing;
-      const res = await api.put(`/users/${_id}`, { fullName: fullName.trim(), email: email.trim(), facultyId, department, designation, phone });
+      const { _id, fullName, email, facultyId, department, designation, phone, role, access, responsibilities } = editing;
+      const body = { fullName: fullName.trim(), email: email.trim(), facultyId, department, designation, phone };
+      if (canGrant && role !== 'admin') {
+        body.access = access || [];
+        body.responsibilities = responsibilities || [];
+      }
+      const res = await api.put(`/users/${_id}`, body);
       setTeachers((prev) => prev.map((t) => (t._id === _id ? { ...t, ...res.data.data } : t)));
       toast.success('Teacher details updated');
       setEditing(null);
@@ -609,6 +631,18 @@ const AdminTeachersPage = () => {
                           <td className="px-4 py-3">
                             <div className="font-medium text-slate-900">{teacher.fullName}</div>
                             <div className="text-slate-500 text-xs font-mono">{teacher.facultyId ? `${teacher.facultyId} | ` : ''}{teacher.email}</div>
+                            {(teacher.responsibilities?.length > 0 || teacher.access?.length > 0) && (
+                              <div className="flex flex-wrap gap-1 mt-1">
+                                {(teacher.responsibilities || []).map((r) => (
+                                  <span key={r} className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-violet-100 text-violet-700">{r}</span>
+                                ))}
+                                {teacher.access?.length > 0 && (
+                                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800" title="Can manage these parts of the portal">
+                                    Manages: {teacher.access.map((a) => ACCESS_AREAS.find((x) => x[0] === a)?.[1] || a).join(', ')}
+                                  </span>
+                                )}
+                              </div>
+                            )}
                           </td>
                           <td className="px-4 py-3">
                             <span className="text-slate-700">{teacher.department || '-'}</span>
@@ -714,7 +748,7 @@ const AdminTeachersPage = () => {
 
       {editing && (
         <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={() => setEditing(null)}>
-          <div className="bg-white rounded-lg shadow-xl w-full max-w-lg p-5 space-y-3" onClick={(e) => e.stopPropagation()}>
+          <div className="bg-white rounded-lg shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto p-5 space-y-3" onClick={(e) => e.stopPropagation()}>
             <h3 className="font-semibold text-lg">Edit teacher</h3>
             <div className="grid grid-cols-2 gap-3">
               <div className="col-span-2"><Label>Full name (e.g. Dr. A. Name)</Label><Input value={editing.fullName || ''} onChange={(e) => setEditing({ ...editing, fullName: e.target.value })} /></div>
@@ -724,6 +758,92 @@ const AdminTeachersPage = () => {
               <div><Label>Department</Label><Input value={editing.department || ''} onChange={(e) => setEditing({ ...editing, department: e.target.value })} /></div>
               <div><Label>Designation</Label><Input value={editing.designation || ''} onChange={(e) => setEditing({ ...editing, designation: e.target.value })} /></div>
             </div>
+            {canGrant && editing.role !== 'admin' && (
+              <div className="border rounded-md p-3 space-y-3 bg-slate-50">
+                <div>
+                  <h4 className="font-medium text-sm">Access and responsibilities</h4>
+                  <p className="text-xs text-muted-foreground">
+                    They stay faculty (in every faculty list, with their own subjects and timetable). Tick what they may also manage. Takes effect the next time they open or refresh the portal.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {ACCESS_PRESETS.map((p) => (
+                    <button
+                      key={p.label}
+                      type="button"
+                      className="text-xs border rounded px-2 py-1 bg-white hover:bg-slate-100"
+                      onClick={() =>
+                        setEditing({
+                          ...editing,
+                          access: p.access,
+                          responsibilities: p.role ? [...new Set([...(editing.responsibilities || []), p.role])] : editing.responsibilities || [],
+                        })
+                      }
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="space-y-1.5">
+                  {ACCESS_AREAS.map(([key, label, hint]) => (
+                    <label key={key} className="flex items-start gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        className="mt-1"
+                        checked={(editing.access || []).includes(key)}
+                        onChange={(e) =>
+                          setEditing({ ...editing, access: e.target.checked ? [...(editing.access || []), key] : (editing.access || []).filter((a) => a !== key) })
+                        }
+                      />
+                      <span>
+                        <b>{label}</b>
+                        <span className="block text-xs text-muted-foreground">{hint}</span>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+                <div>
+                  <Label className="text-xs">Responsibilities / roles (shown next to the name)</Label>
+                  <div className="flex flex-wrap gap-1 my-1">
+                    {(editing.responsibilities || []).map((r) => (
+                      <span key={r} className="inline-flex items-center gap-1 text-xs bg-violet-100 text-violet-700 rounded px-2 py-0.5">
+                        {r}
+                        <button type="button" onClick={() => setEditing({ ...editing, responsibilities: editing.responsibilities.filter((x) => x !== r) })}>
+                          <X className="w-3 h-3" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                  <div className="flex gap-2">
+                    <Input
+                      className="h-9"
+                      placeholder="e.g. Incharge for CIE Marks"
+                      value={newRole}
+                      onChange={(e) => setNewRole(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && newRole.trim()) {
+                          e.preventDefault();
+                          setEditing({ ...editing, responsibilities: [...new Set([...(editing.responsibilities || []), newRole.trim()])] });
+                          setNewRole('');
+                        }
+                      }}
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={!newRole.trim()}
+                      onClick={() => {
+                        setEditing({ ...editing, responsibilities: [...new Set([...(editing.responsibilities || []), newRole.trim()])] });
+                        setNewRole('');
+                      }}
+                    >
+                      Add
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            )}
             <div className="flex justify-end gap-2 pt-2">
               <Button variant="outline" onClick={() => setEditing(null)}>Cancel</Button>
               <Button onClick={saveEdit} disabled={savingEdit}>{savingEdit ? 'Saving...' : 'Save'}</Button>

@@ -8,7 +8,7 @@ import {
   addSubjectsToForm,
   markTeacherSubmitted,
 } from '../controllers/preferenceFormController.js';
-import { protect, authorize } from '../middleware/auth.js';
+import { protect, authorize, requireAccess } from '../middleware/auth.js';
 
 const router = express.Router();
 
@@ -16,11 +16,11 @@ const router = express.Router();
 router.use(protect);
 
 // Admin only routes
-router.route('/').get(getPreferenceForms).post(authorize('admin'), createPreferenceForm);
+router.route('/').get(getPreferenceForms).post(requireAccess('allocations'), createPreferenceForm);
 
-router.route('/:id').get(getPreferenceForm).put(authorize('admin'), updatePreferenceForm).delete(authorize('admin'), deletePreferenceForm);
+router.route('/:id').get(getPreferenceForm).put(requireAccess('allocations'), updatePreferenceForm).delete(requireAccess('allocations'), deletePreferenceForm);
 
-router.route('/:id/add-subjects').post(authorize('admin'), addSubjectsToForm);
+router.route('/:id/add-subjects').post(requireAccess('allocations'), addSubjectsToForm);
 
 router.route('/:id/mark-submitted').post(authorize('admin', 'teacher'), markTeacherSubmitted);
 

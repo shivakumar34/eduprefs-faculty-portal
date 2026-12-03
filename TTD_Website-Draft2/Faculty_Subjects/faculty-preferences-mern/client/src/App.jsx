@@ -65,7 +65,7 @@ function App() {
           <Route
             path="/admin/subjects"
             element={
-              <ProtectedRoute allowedRoles={['admin']}>
+              <ProtectedRoute access="allocations">
                 <AdminSubjectsPage />
               </ProtectedRoute>
             }
@@ -74,7 +74,7 @@ function App() {
           <Route
             path="/admin/teachers"
             element={
-              <ProtectedRoute allowedRoles={['admin']}>
+              <ProtectedRoute access="users">
                 <AdminTeachersPage />
               </ProtectedRoute>
             }
@@ -83,7 +83,7 @@ function App() {
           <Route
             path="/admin/preferences"
             element={
-              <ProtectedRoute allowedRoles={['admin']}>
+              <ProtectedRoute access="allocations">
                 <AdminPreferencesPage />
               </ProtectedRoute>
             }
@@ -92,7 +92,7 @@ function App() {
           <Route
             path="/admin/preferences/forms"
             element={
-              <ProtectedRoute allowedRoles={['admin']}>
+              <ProtectedRoute access="allocations">
                 <AdminPreferenceFormPage />
               </ProtectedRoute>
             }
@@ -101,7 +101,7 @@ function App() {
           <Route
             path="/admin/allocate"
             element={
-              <ProtectedRoute allowedRoles={['admin']}>
+              <ProtectedRoute access="allocations">
                 <AdminAllocationPage />
               </ProtectedRoute>
             }

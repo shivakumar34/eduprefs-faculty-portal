@@ -1,4 +1,5 @@
 import { subjectAbbr } from '../services/subjectAbbr.js';
+import { hasAccess } from '../services/access.js';
 import { workloadOf } from '../services/timetableLayout.js';
 import { findCourse, courseList, inferCourse } from '../services/timetableScheme.js';
 import { sameName } from '../services/timetableAccess.js';
@@ -93,7 +94,7 @@ const loadScope = async (sc) =>
 
 // @route GET /api/timetable/meta
 // Teachers (non-admin) only get their own timetable and the classes they are involved in.
-const isTeacher = (req) => req.user.role !== 'admin';
+const isTeacher = (req) => !hasAccess(req.user, 'timetable');
 const teacherKeys = async (req, sc) => {
   const [slots, settings] = await Promise.all([loadScope(sc), loadSettings(sc)]);
   return myClassKeys(req.user, slots, settings, CLASSES[sc.semType]);

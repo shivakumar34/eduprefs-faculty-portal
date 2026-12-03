@@ -121,6 +121,8 @@ export const login = async (req, res, next) => {
         email: user.email,
         fullName: user.fullName,
         role: user.role,
+        access: user.access || [],
+        responsibilities: user.responsibilities || [],
         department: user.department,
         designation: user.designation,
         phone: user.phone,

@@ -14,6 +14,20 @@ export const AuthProvider = ({ children }) => {
 
     if (token && savedUser) {
       setUser(JSON.parse(savedUser));
+      // roles and access can be changed by the admin after login: pick up the current ones
+      api
+        .get('/auth/me')
+        .then((res) => {
+          const m = res.data?.data;
+          if (!m) return;
+          setUser((prev) => {
+            if (!prev) return prev;
+            const next = { ...prev, role: m.role, access: m.access || [], responsibilities: m.responsibilities || [], fullName: m.fullName, designation: m.designation };
+            localStorage.setItem('user', JSON.stringify(next));
+            return next;
+          });
+        })
+        .catch(() => {});
     }
     setLoading(false);
   }, []);
@@ -94,6 +108,8 @@ export const AuthProvider = ({ children }) => {
     updateProfile,
     isAuthenticated: !!user,
     isAdmin: user?.role === 'admin',
+    // may this person manage an area (timetable | allocations | users)? admin can manage all
+    can: (area) => user?.role === 'admin' || (user?.access || []).includes(area),
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

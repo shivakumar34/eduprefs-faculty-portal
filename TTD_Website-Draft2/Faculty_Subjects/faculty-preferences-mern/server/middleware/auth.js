@@ -1,5 +1,6 @@
 import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
+import { hasAccess } from '../services/access.js';
 
 export const protect = async (req, res, next) => {
   try {
@@ -50,6 +51,19 @@ export const authorize = (...roles) => {
       return res.status(403).json({
         success: false,
         message: `User role '${req.user.role}' is not authorized to access this route`,
+      });
+    }
+    next();
+  };
+};
+
+// Middleware: admin, or a teacher who was given one of these areas (see services/access.js)
+export const requireAccess = (...areas) => {
+  return (req, res, next) => {
+    if (!areas.some((a) => hasAccess(req.user, a))) {
+      return res.status(403).json({
+        success: false,
+        message: 'You do not have access to this part of the portal',
       });
     }
     next();
