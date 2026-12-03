@@ -26,38 +26,92 @@ const facultyNames = (s) => (s.faculty || []).map((f) => clean(f.fullName)).join
 
 // Build grid rows. Consecutive periods (same half of the day) that hold exactly the same set of
 // blocks are merged into one cell, so a 3-period lab shows as one wide cell.
-function gridRows(meta, slots, textFor) {
+const isLabWork = (s) => (s.kind === 'lab' || s.kind === 'project') && s.batch;
+
+// Merges neighbouring periods of one half day that hold the same blocks into one cell.
+function runs(meta, list) {
+  const cells = [];
+  let i = 0;
+  const half = (n) => (n <= meta.lunchAfterPeriod ? 0 : 1);
+  while (i < list.length) {
+    const cur = list[i];
+    let span = 1;
+    while (cur.key && i + span < list.length && list[i + span].key === cur.key && half(list[i + span].p) === half(cur.p)) span += 1;
+    cells.push({ p: cur.p, span, text: cur.text });
+    i += span;
+  }
+  return cells;
+}
+
+// In a class timetable the batches of a lab session do not always need the same number of periods: with two 3-hour
+// labs and a 2-hour Mini Project, the batch doing the project has a free third period, which the department
+// spends in the LIBRARY. Those free periods are added here (for printing only, nothing is stored).
+function libraryFillers(meta, daySlots) {
+  const out = [];
+  for (const half of [0, 1]) {
+    const inHalf = (n) => (n <= meta.lunchAfterPeriod ? 0 : 1) === half;
+    const lab = daySlots.filter((s) => isLabWork(s) && inHalf(s.period));
+    if (!lab.length) continue;
+    const lo = Math.min(...lab.map((s) => s.period));
+    const hi = Math.max(...lab.map((s) => s.period));
+    for (const b of new Set(lab.map((s) => s.batch))) {
+      const mine = lab.find((s) => s.batch === b);
+      for (let q = lo; q <= hi; q++) {
+        const busy = daySlots.some((s) => s.period === q && (s.batch === b || !s.batch) && (s.semKey || '') === (mine.semKey || '') && (s.section || '') === (mine.section || ''));
+        if (!busy) {
+          out.push({ day: mine.day, period: q, kind: 'activity', title: 'LIBRARY', batch: b, semKey: mine.semKey, section: mine.section, blockId: `fill-${mine.day}-${half}-${b}` });
+        }
+      }
+    }
+  }
+  return out;
+}
+
+// One row per day. A day whose lab batches differ in length gets a second line: the full-length labs are merged
+// across the whole session on the first line, the shorter ones (Mini Project, then LIBRARY) are split below.
+function gridRows(meta, slots, textFor, opts = {}) {
+  const half = (n) => (n <= meta.lunchAfterPeriod ? 0 : 1);
   return meta.days.map((day, di) => {
     const d = meta.dayIndex ? meta.dayIndex[di] : di; // slot.day indexes the full week even when some days are hidden
-    const cells = [];
-    const perPeriod = meta.periods.map((p) => {
-      const here = slots.filter((s) => s.day === d && s.period === p.n);
+    let today = slots.filter((s) => s.day === d);
+    if (opts.libraryFill) today = [...today, ...libraryFillers(meta, today)];
+    const info = (p, only) => {
       const byBlock = new Map();
-      here.forEach((s) => byBlock.set(s.blockId, s));
+      today.filter((s) => s.period === p.n && (!only || only(s))).forEach((s) => byBlock.set(s.blockId, s));
       const blocks = [...byBlock.values()];
-      return {
-        p: p.n,
-        key: [...byBlock.keys()].sort().join('|'),
-        text: [...new Set(blocks.map(textFor))].join(' / '),
-      };
-    });
-    let i = 0;
-    while (i < perPeriod.length) {
-      const cur = perPeriod[i];
-      let span = 1;
-      const half = (n) => (n <= meta.lunchAfterPeriod ? 0 : 1);
-      while (
-        cur.key &&
-        i + span < perPeriod.length &&
-        perPeriod[i + span].key === cur.key &&
-        half(perPeriod[i + span].p) === half(cur.p)
-      ) {
-        span += 1;
+      return { p: p.n, key: [...byBlock.keys()].sort().join('|'), text: [...new Set(blocks.map(textFor))].join(' / ') };
+    };
+    const plain = () => runs(meta, meta.periods.map((p) => info(p)));
+
+    // which periods hold lab work, and is that work of uneven length?
+    let split = null;
+    if (opts.libraryFill) {
+      for (const h of [0, 1]) {
+        const lab = today.filter((s) => isLabWork(s) && half(s.period) === h);
+        if (!lab.length) continue;
+        const lo = Math.min(...lab.map((s) => s.period));
+        const hi = Math.max(...lab.map((s) => s.period));
+        const win = meta.periods.filter((p) => p.n >= lo && p.n <= hi);
+        const periodsOf = new Map(); // blockId -> periods it occupies
+        today.filter((s) => s.period >= lo && s.period <= hi).forEach((s) => periodsOf.set(s.blockId, (periodsOf.get(s.blockId) || new Set()).add(s.period)));
+        const full = new Set([...periodsOf].filter(([, ps]) => ps.size === win.length).map(([id]) => id));
+        if (full.size && full.size < periodsOf.size && win.length > 1) {
+          split = { lo, hi, win, full };
+          break;
+        }
       }
-      cells.push({ p: cur.p, span, text: cur.text });
-      i += span;
     }
-    return { day, cells };
+    if (!split) return { day, cells: plain() };
+
+    const line1 = [];
+    const line2 = [];
+    const before = runs(meta, meta.periods.filter((p) => p.n < split.lo).map((p) => info(p)));
+    const after = runs(meta, meta.periods.filter((p) => p.n > split.hi).map((p) => info(p)));
+    line1.push(...before.map((c) => ({ ...c, rowspan: 2 })));
+    line1.push(...runs(meta, split.win.map((p) => info(p, (s) => split.full.has(s.blockId)))));
+    line2.push(...runs(meta, split.win.map((p) => info(p, (s) => !split.full.has(s.blockId)))).filter((c) => c.text));
+    line1.push(...after.map((c) => ({ ...c, rowspan: 2 })));
+    return { day, cells: line1, lines: [line1, line2] };
   });
 }
 
@@ -176,7 +230,7 @@ function classSheet(meta, slots, settings, semKey, section) {
     ],
     infoLine: [`Class: ${semKey.startsWith('M.Tech') ? 'M.Tech - ' + semKey.slice(7) : 'BE - ' + semKey} Semester ${section}`, `W.E.F.: ${settings.wef || ''}`, `Room No: ${cls.room || ''}`],
     ...common(m),
-    rows: gridRows(m, mine, (s) => `${classLabel(s)}${batchSuffix(s)}`),
+    rows: gridRows(m, mine, (s) => `${classLabel(s)}${batchSuffix(s)}`, { libraryFill: true }),
     tables: [
       { head: [['Sub-Code', 1], ['Course Name', 2], ['Name of the Faculty', 2], ['Mail ID', 2], ['Mobile Number', 1]], rows: subjectRows },
       { band: 'Incharges and Co Ordinators', head: [['', 3], ['Name of the Faculty', 2], ['Mail ID', 2], ['Mobile Number', 1]], rows: [...inch, ...mentors] },
