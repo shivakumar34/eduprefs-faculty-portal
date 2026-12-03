@@ -10,12 +10,12 @@ import {
   resetDefaultPasswords,
   resetTeacherPassword,
 } from '../controllers/userController.js';
-import { protect, authorize } from '../middleware/auth.js';
+import { protect, requireAccess } from '../middleware/auth.js';
 
 const router = express.Router();
 
-// All routes require authentication and admin role
-router.use(protect, authorize('admin'));
+// All routes require authentication and the Teachers area (admin, or a teacher who was given it)
+router.use(protect, requireAccess('users'));
 
 router.route('/').get(getUsers);
 

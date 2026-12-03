@@ -28,12 +28,12 @@ import { cn } from '../lib/utils';
 
 const adminLinks = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { href: '/admin/teachers', label: 'Teachers', icon: Users },
-  { href: '/admin/subjects', label: 'Subjects', icon: BookOpen },
-  { href: '/admin/preferences/forms', label: 'Preference Forms', icon: BarChart3 },
-  { href: '/admin/preferences', label: 'View Submissions', icon: BarChart3 },
-  { href: '/admin/allocate', label: 'Allocate Subjects', icon: ListOrdered },
-  { href: '/timetable', label: 'Timetable', icon: CalendarDays },
+  { href: '/admin/teachers', label: 'Teachers', icon: Users, area: 'users' },
+  { href: '/admin/subjects', label: 'Subjects', icon: BookOpen, area: 'allocations' },
+  { href: '/admin/preferences/forms', label: 'Preference Forms', icon: BarChart3, area: 'allocations' },
+  { href: '/admin/preferences', label: 'View Submissions', icon: BarChart3, area: 'allocations' },
+  { href: '/admin/allocate', label: 'Allocate Subjects', icon: ListOrdered, area: 'allocations' },
+  { href: '/timetable', label: 'Timetable', icon: CalendarDays, area: 'timetable' },
 ];
 
 const teacherLinks = [
@@ -45,12 +45,16 @@ const teacherLinks = [
 ];
 
 export function DashboardLayout({ children }) {
-  const { user, isAdmin, logout } = useAuth();
+  const { user, isAdmin, can, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  const navLinks = isAdmin ? adminLinks : teacherLinks;
+  // A teacher who was given areas keeps the faculty menu and gets the management pages of those areas added
+  const extraLinks = adminLinks.filter((l) => l.area && can(l.area) && !teacherLinks.some((t) => t.href === l.href));
+  const navLinks = isAdmin
+    ? adminLinks
+    : [...teacherLinks.slice(0, -1), ...extraLinks.map((l) => ({ ...l, label: l.href === '/admin/subjects' ? 'Manage Subjects' : l.label })), teacherLinks[teacherLinks.length - 1]];
 
   const handleSignOut = async () => {
     await logout();
@@ -165,7 +169,7 @@ export function DashboardLayout({ children }) {
                       {user?.fullName || 'User'}
                     </span>
                     <span className="text-[10px] uppercase font-bold text-slate-500 leading-none tracking-wider">
-                      {user?.role}
+                      {user?.responsibilities?.[0] || user?.role}
                     </span>
                   </div>
                 </Button>

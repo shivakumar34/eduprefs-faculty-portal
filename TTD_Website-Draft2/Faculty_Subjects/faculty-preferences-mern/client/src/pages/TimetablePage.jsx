@@ -126,8 +126,8 @@ const yearOptions = (current) => {
 };
 
 export default function TimetablePage() {
-  const { user } = useAuth();
-  const isAdmin = user?.role === 'admin';
+  const { user, can } = useAuth();
+  const isAdmin = can('timetable'); // admin, or a teacher who was given the Timetable area
 
   const [meta, setMeta] = useState(null);
   const [slots, setSlots] = useState([]);

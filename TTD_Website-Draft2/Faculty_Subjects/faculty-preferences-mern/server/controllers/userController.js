@@ -1,4 +1,5 @@
 import User from '../models/User.js';
+import { cleanAccess, cleanResponsibilities } from '../services/access.js';
 import Allocation from '../models/Allocation.js';
 import Preference from '../models/Preference.js';
 import PreferenceForm from '../models/PreferenceForm.js';
@@ -134,13 +135,29 @@ export const getUser = async (req, res, next) => {
   }
 };
 
+// Someone who only has the Teachers area must not touch accounts that hold more power than their own
+// (an admin, or a teacher who was given access): only an admin manages those.
+const outranks = (req, target) => req.user.role !== 'admin' && (target.role === 'admin' || (target.access || []).length > 0);
+const FORBIDDEN = { success: false, message: 'Only an admin can change this person (they have admin access)' };
+
 // @desc    Update user
 // @route   PUT /api/users/:id
 // @access  Private/Admin
 export const updateUser = async (req, res, next) => {
   try {
-    const { fullName, email, role, department, designation, phone, facultyId } = req.body;
-    const set = { fullName, email, role, department, designation, phone, facultyId };
+    const target = await User.findById(req.params.id);
+    if (target && outranks(req, target)) return res.status(403).json(FORBIDDEN);
+    const { fullName, email, role, department, designation, phone, facultyId, access, responsibilities } = req.body;
+    const set = { fullName, email, department, designation, phone, facultyId };
+    // Who is an admin, what each person may manage and their roles are changed by an admin only: someone who
+    // was given the Teachers area could otherwise make themselves admin.
+    if (req.user.role === 'admin') {
+      set.role = role;
+      if (access !== undefined) set.access = cleanAccess(access);
+      if (responsibilities !== undefined) set.responsibilities = cleanResponsibilities(responsibilities);
+    } else if (role !== undefined || access !== undefined || responsibilities !== undefined) {
+      return res.status(403).json({ success: false, message: 'Only an admin can change roles and access' });
+    }
     Object.keys(set).forEach((k) => set[k] === undefined && delete set[k]); // only change what was sent
 
     const user = await User.findByIdAndUpdate(
@@ -182,6 +199,8 @@ export const deleteUser = async (req, res, next) => {
         message: 'User not found',
       });
     }
+
+    if (outranks(req, user)) return res.status(403).json(FORBIDDEN);
 
     // Prevent deletion of admin users
     if (user.role === 'admin') {
@@ -391,6 +410,7 @@ export const resetTeacherPassword = async (req, res, next) => {
     if (user.role !== 'teacher') {
       return res.status(400).json({ success: false, message: 'Only faculty passwords can be reset here' });
     }
+    if (outranks(req, user)) return res.status(403).json(FORBIDDEN);
     user.password = DEFAULT_PASSWORD;
     user.isFirstLogin = true;
     await user.save();

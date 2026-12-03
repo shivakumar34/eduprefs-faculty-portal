@@ -27,6 +27,17 @@ const userSchema = new mongoose.Schema(
       enum: ['admin', 'teacher'],
       default: 'teacher',
     },
+    // Areas of the portal this person may manage besides their own faculty work (see services/access.js).
+    // Only an admin can change these.
+    access: {
+      type: [String],
+      default: [],
+    },
+    // Free-text roles shown next to the name: "HOD", "Timetable Coordinator", "Incharge for CIE Marks" ...
+    responsibilities: {
+      type: [String],
+      default: [],
+    },
     department: {
       type: String,
       trim: true,

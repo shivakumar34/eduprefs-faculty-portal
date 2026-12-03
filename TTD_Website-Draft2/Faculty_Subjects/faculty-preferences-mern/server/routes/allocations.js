@@ -14,34 +14,34 @@ import {
   publishAllocations,
   downloadAllocationReport,
 } from '../controllers/allocationController.js';
-import { protect, authorize } from '../middleware/auth.js';
+import { protect, requireAccess } from '../middleware/auth.js';
 
 const router = express.Router();
 
 router.use(protect);
 
-router.route('/').get(authorize('admin'), getAllocations);
+router.route('/').get(requireAccess('allocations'), getAllocations);
 
 router.route('/my-subjects').get(getMyAllocations);
 
 router
   .route('/subjects-preferences')
-  .get(authorize('admin'), getSubjectsWithPreferences);
+  .get(requireAccess('allocations'), getSubjectsWithPreferences);
 
-router.route('/allocate').post(authorize('admin'), allocateSubjects);
-router.route('/allocate-manual').post(authorize('admin'), allocateManual);
+router.route('/allocate').post(requireAccess('allocations'), allocateSubjects);
+router.route('/allocate-manual').post(requireAccess('allocations'), allocateManual);
 
-router.route('/auto-allocate/:formId').post(authorize('admin'), autoAllocate);
+router.route('/auto-allocate/:formId').post(requireAccess('allocations'), autoAllocate);
 
-router.route('/template/:formId').get(authorize('admin'), downloadAllocationTemplate);
-router.route('/import/:formId/preview').post(authorize('admin'), previewAllocationImport);
-router.route('/import/:formId/commit').post(authorize('admin'), commitAllocationImport);
+router.route('/template/:formId').get(requireAccess('allocations'), downloadAllocationTemplate);
+router.route('/import/:formId/preview').post(requireAccess('allocations'), previewAllocationImport);
+router.route('/import/:formId/commit').post(requireAccess('allocations'), commitAllocationImport);
 
-router.route('/report/:formId').get(authorize('admin'), downloadAllocationReport);
-router.route('/publish/:formId').post(authorize('admin'), publishAllocations);
+router.route('/report/:formId').get(requireAccess('allocations'), downloadAllocationReport);
+router.route('/publish/:formId').post(requireAccess('allocations'), publishAllocations);
 
-router.route('/remove-multiple').post(authorize('admin'), removeMultipleAllocations);
+router.route('/remove-multiple').post(requireAccess('allocations'), removeMultipleAllocations);
 
-router.route('/:id').delete(authorize('admin'), deleteAllocation);
+router.route('/:id').delete(requireAccess('allocations'), deleteAllocation);
 
 export default router;

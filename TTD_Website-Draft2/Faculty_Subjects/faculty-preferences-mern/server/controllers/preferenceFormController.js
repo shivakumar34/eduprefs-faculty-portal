@@ -1,4 +1,5 @@
 import PreferenceForm from '../models/PreferenceForm.js';
+import { hasAccess } from '../services/access.js';
 import Subject from '../models/Subject.js';
 import Allocation from '../models/Allocation.js';
 import Preference from '../models/Preference.js';
@@ -586,7 +587,7 @@ export const markTeacherSubmitted = async (req, res, next) => {
       });
     }
 
-    if (req.user.role === 'teacher' && req.user.id !== teacherId) {
+    if (!hasAccess(req.user, 'allocations') && req.user.id !== teacherId) {
       return res.status(403).json({
         success: false,
         message: 'Not authorized to mark another teacher as submitted',

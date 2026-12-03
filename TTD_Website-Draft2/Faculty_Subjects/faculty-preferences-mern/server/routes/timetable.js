@@ -29,7 +29,7 @@ import {
   schemeTemplate,
   uploadSchemeFile,
 } from '../controllers/timetableSchemeController.js';
-import { protect, authorize } from '../middleware/auth.js';
+import { protect, requireAccess } from '../middleware/auth.js';
 
 const router = express.Router();
 
@@ -42,24 +42,24 @@ router.get('/my', myTimetable);
 router.get('/faculty', listFaculty);
 router.get('/export', exportTimetable);
 router.get('/settings', getSettings);
-router.post('/external-faculty', authorize('admin'), addExternalFaculty);
-router.get('/scheme', authorize('admin'), schemeCourses);
-router.get('/scheme/all', authorize('admin'), listSchemes);
-router.get('/scheme/template', authorize('admin'), schemeTemplate);
-router.post('/scheme/preview', authorize('admin'), uploadSchemeFile, previewScheme);
-router.post('/scheme/commit', authorize('admin'), commitScheme);
-router.delete('/scheme/:semKey', authorize('admin'), resetScheme);
-router.get('/subjects', authorize('admin'), timetableSubjects);
-router.get('/subject-faculty', authorize('admin'), subjectFaculty);
-router.get('/template', authorize('admin'), downloadTemplate);
-router.post('/import/preview', authorize('admin'), importPreview);
-router.post('/import/commit', authorize('admin'), importCommit);
+router.post('/external-faculty', requireAccess('timetable'), addExternalFaculty);
+router.get('/scheme', requireAccess('timetable'), schemeCourses);
+router.get('/scheme/all', requireAccess('timetable'), listSchemes);
+router.get('/scheme/template', requireAccess('timetable'), schemeTemplate);
+router.post('/scheme/preview', requireAccess('timetable'), uploadSchemeFile, previewScheme);
+router.post('/scheme/commit', requireAccess('timetable'), commitScheme);
+router.delete('/scheme/:semKey', requireAccess('timetable'), resetScheme);
+router.get('/subjects', requireAccess('timetable'), timetableSubjects);
+router.get('/subject-faculty', requireAccess('timetable'), subjectFaculty);
+router.get('/template', requireAccess('timetable'), downloadTemplate);
+router.post('/import/preview', requireAccess('timetable'), importPreview);
+router.post('/import/commit', requireAccess('timetable'), importCommit);
 router.get('/faculty/:id/availability', facultyAvailability);
 
-router.put('/faculty-order', authorize('admin'), saveFacultyOrder);
-router.delete('/faculty-order', authorize('admin'), resetFacultyOrder);
-router.put('/settings', authorize('admin'), saveSettings);
-router.post('/place', authorize('admin'), placeBlock);
-router.delete('/block/:blockId', authorize('admin'), deleteBlock);
+router.put('/faculty-order', requireAccess('timetable'), saveFacultyOrder);
+router.delete('/faculty-order', requireAccess('timetable'), resetFacultyOrder);
+router.put('/settings', requireAccess('timetable'), saveSettings);
+router.post('/place', requireAccess('timetable'), placeBlock);
+router.delete('/block/:blockId', requireAccess('timetable'), deleteBlock);
 
 export default router;
