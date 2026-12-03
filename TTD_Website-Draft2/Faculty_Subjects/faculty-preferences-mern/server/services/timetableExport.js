@@ -97,7 +97,11 @@ function drawExcel(wb, sh, ctx = {}) {
     (sig.left || sig.right ? SIGN_BOX.h * 0.75 + 4 : 10) + // signature row
     34 + // label rows
     (sh.details || []).length * 19;
-  const dayH = Math.max(36, Math.min(landscape ? 100 : 110, (availH / scale - fixed) / sh.days.length));
+  // a day whose lab batches differ in length takes two (shorter) lines
+  const SPLIT_DAY = 1.3;
+  const dayUnits = sh.rows.reduce((a, r) => a + (r.lines ? SPLIT_DAY : 1), 0) || sh.days.length;
+  const lineCount = sh.rows.reduce((a, r) => a + (r.lines ? r.lines.length : 1), 0) || sh.days.length;
+  const dayH = Math.max(36, Math.min(landscape ? 100 : 110, (availH / scale - fixed) / dayUnits));
 
   const style = (cell, o = {}) => {
     cell.font = { name: FONT, size: o.size || 12, bold: !!o.bold, italic: !!o.italic, underline: !!o.underline, color: o.color ? { argb: o.color } : undefined };
@@ -143,27 +147,34 @@ function drawExcel(wb, sh, ctx = {}) {
       ws.getCell(rr, c).fill = HEAD_FILL;
     }
   }
-  const bottom = top + 1 + sh.days.length;
+  const bottom = top + 1 + lineCount;
   ws.mergeCells(top + 2, 5, bottom, 5);
   ws.getCell(top + 2, 5).value = STACKED_LUNCH;
   style(ws.getCell(top + 2, 5), { bold: true, size: 12 });
   ws.getCell(top + 2, 5).fill = HEAD_FILL;
 
-  sh.rows.forEach((row, d) => {
-    const rr = top + 2 + d;
-    ws.getRow(rr).height = dayH;
+  let rr = top + 2;
+  sh.rows.forEach((row) => {
+    const lines = row.lines || [row.cells];
+    const lineH = lines.length > 1 ? (dayH * SPLIT_DAY) / lines.length : dayH;
+    lines.forEach((_, li) => (ws.getRow(rr + li).height = lineH));
+    if (lines.length > 1) ws.mergeCells(rr, 1, rr + lines.length - 1, 1);
     const dc = ws.getCell(rr, 1);
     dc.value = FULL_DAY[row.day] || row.day;
     style(dc, { bold: true, size: 10.5, align: 'left', wrap: false });
     dc.fill = HEAD_FILL;
-    row.cells.forEach((cell) => {
-      const c0 = PERIOD_COL[cell.p];
-      if (cell.span > 1) ws.mergeCells(rr, c0, rr, c0 + cell.span - 1);
-      const c = ws.getCell(rr, c0);
-      c.value = cell.text;
-      const long = cell.text.includes('\n') || cell.text.length > 24;
-      style(c, { bold: true, size: long ? 10.5 : 12.5 });
+    lines.forEach((cells, li) => {
+      cells.forEach((cell) => {
+        const c0 = PERIOD_COL[cell.p];
+        const r2 = rr + li + (cell.rowspan > 1 ? cell.rowspan - 1 : 0);
+        if (cell.span > 1 || r2 > rr + li) ws.mergeCells(rr + li, c0, r2, c0 + cell.span - 1);
+        const c = ws.getCell(rr + li, c0);
+        c.value = cell.text;
+        const long = cell.text.includes('\n') || cell.text.length > 24;
+        style(c, { bold: true, size: long ? 10.5 : 12.5 });
+      });
     });
+    rr += lines.length;
   });
   for (let rr = top; rr <= bottom; rr++) for (let c = 1; c <= NCOL; c++) ws.getCell(rr, c).border = MED_BORDER;
   ws.getRow(bottom + 1).height = 10;
@@ -356,7 +367,8 @@ function pdfPage(doc, sh, ctx = {}) {
   let k = 1;
   while (k > 0.5 && natural(k) + sh.days.length * minDay * k > pageH) k -= 0.02;
   const fixed = natural(k);
-  const dayH = Math.max(minDay * k, Math.min(landscape ? 95 : 110, (pageH - fixed) / sh.days.length));
+  const dayUnits = sh.rows.reduce((a, r) => a + (r.lines ? 1.3 : 1), 0) || sh.days.length;
+  const dayH = Math.max(minDay * k, Math.min(landscape ? 95 : 110, (pageH - fixed) / dayUnits));
   const hh = 16 * k;
 
   const colorOf = { blue: '#000099', red: '#C00000', black: '#000' };
@@ -406,12 +418,16 @@ function pdfPage(doc, sh, ctx = {}) {
   y += hh;
   const bodyTop = y;
   sh.rows.forEach((row) => {
-    cell(1, 1, y, dayH, FULL_DAY[row.day] || row.day, { fill: true, bold: true, size: 10, align: 'left', thick: true });
-    row.cells.forEach((c) => {
-      const long = c.text.includes('\n') || c.text.length > 24;
-      cell(PERIOD_COL[c.p], c.span, y, dayH, c.text, { wrap: true, bold: true, size: long ? 9.5 : 11.5, thick: true });
+    const lines = row.lines || [row.cells];
+    const lineH = lines.length > 1 ? (dayH * 1.3) / lines.length : dayH;
+    cell(1, 1, y, lineH * lines.length, FULL_DAY[row.day] || row.day, { fill: true, bold: true, size: 10, align: 'left', thick: true });
+    lines.forEach((cells, li) => {
+      cells.forEach((c) => {
+        const long = c.text.includes('\n') || c.text.length > 24;
+        cell(PERIOD_COL[c.p], c.span, y + li * lineH, lineH * (c.rowspan > 1 ? c.rowspan : 1), c.text, { wrap: true, bold: true, size: long ? 9.5 : 11.5, thick: true });
+      });
     });
-    y += dayH;
+    y += lineH * lines.length;
   });
   cell(5, 1, bodyTop, y - bodyTop, STACKED_LUNCH, { fill: true, bold: true, size: 11, wrap: true, thick: true });
   y += 10 * k;

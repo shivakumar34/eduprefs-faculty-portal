@@ -138,3 +138,43 @@ test('a class with working days set prints only those days (and any day that has
   assert.match(all, /THURSDAY/);          // has a period, so kept
   assert.ok(!/FRIDAY/.test(all) && !/SATURDAY/.test(all));
 });
+
+test('a 2-hour Mini Project next to 3-hour labs: the labs merge over the session, MP-II then LIBRARY is split below', async () => {
+  const { buildSheets } = await import('../services/timetableLayout.js');
+  const vi = { ...meta, classes: [{ semKey: 'VI', sections: ['IT-1'] }], lunchAfterPeriod: 3 };
+  const blk = (ps, kind, title, batch, id) => ps.map((p) => ({ day: 2, period: p, kind, title, batch, semKey: 'VI', section: 'IT-1', blockId: id, faculty: [] }));
+  const day = [...blk([1, 2, 3], 'lab', 'BDAA LAB', 'B2', 'a'), ...blk([1, 2, 3], 'lab', 'DL LAB', 'B3', 'b'), ...blk([1, 2], 'project', 'MP-II', 'B1', 'c'), ...blk([4], 'theory', 'BDAA', undefined, 'd')];
+  const row = buildSheets({ type: 'class', meta: vi, slots: day, faculty: [], settings: {}, semKey: 'VI', section: 'IT-1' })[0].rows[2];
+  assert.equal(row.lines.length, 2);
+  assert.deepEqual(row.lines[0].map((c) => [c.p, c.span, c.text, c.rowspan || 1]), [[1, 3, 'BDAA LAB (B2) / DL LAB (B3)', 1], [4, 1, 'BDAA', 2], [5, 1, '', 2], [6, 1, '', 2]]);
+  assert.deepEqual(row.lines[1].map((c) => [c.p, c.span, c.text]), [[1, 2, 'MP-II (B1)'], [3, 1, 'LIBRARY (B1)']]);
+  // the file: merged over periods I-III on the first line, split below, the day name merged over both lines
+  const wb = await load(await buildTimetableWorkbook({ type: 'class', meta: vi, slots: day, faculty: [], semKey: 'VI', section: 'IT-1' }));
+  const ws = wb.worksheets[0];
+  assert.ok(ws.model.merges.includes('B10:D10'), 'labs merged across periods 1-3');
+  assert.ok(ws.model.merges.includes('B11:C11'), 'MP-II over periods 1-2');
+  assert.ok(ws.model.merges.includes('A10:A11'), 'day name over both lines');
+  assert.equal(String(ws.getCell('D11').value), 'LIBRARY (B1)');
+  assert.equal(buildSheets({ type: 'class', meta: vi, slots: day, faculty: [], settings: {}, semKey: 'VI', section: 'IT-1' })[0].rows[0].lines, undefined); // other days stay one line
+});
+
+test('labs of equal length (or no lab) are left as they are, no LIBRARY is added', async () => {
+  const { buildSheets } = await import('../services/timetableLayout.js');
+  const vi = { ...meta, classes: [{ semKey: 'VI', sections: ['IT-1'] }], lunchAfterPeriod: 3 };
+  const blk = (ps, title, batch, id) => ps.map((p) => ({ day: 0, period: p, kind: 'lab', title, batch, semKey: 'VI', section: 'IT-1', blockId: id, faculty: [] }));
+  const day = [...blk([4, 5, 6], 'BDAA LAB', 'B1', 'a'), ...blk([4, 5, 6], 'DL LAB', 'B2', 'b'), ...blk([4, 5, 6], 'MP-II', 'B3', 'c')];
+  const row = buildSheets({ type: 'class', meta: vi, slots: day, faculty: [], settings: {}, semKey: 'VI', section: 'IT-1' })[0].rows[0];
+  assert.equal(row.lines, undefined);
+  const labs = row.cells.find((c) => c.p === 4);
+  assert.equal(labs.span, 3);
+  assert.doesNotMatch(labs.text, /LIBRARY/);
+});
+
+test('an explicit LIBRARY period of a batch is used as it is (not added twice)', async () => {
+  const { buildSheets } = await import('../services/timetableLayout.js');
+  const vi = { ...meta, classes: [{ semKey: 'VI', sections: ['IT-1'] }], lunchAfterPeriod: 3 };
+  const mk = (p, kind, title, batch, id) => ({ day: 0, period: p, kind, title, batch, semKey: 'VI', section: 'IT-1', blockId: id, faculty: [] });
+  const day = [mk(1, 'lab', 'BDAA LAB', 'B1', 'a'), mk(2, 'lab', 'BDAA LAB', 'B1', 'a'), mk(3, 'lab', 'BDAA LAB', 'B1', 'a'), mk(1, 'project', 'MP-II', 'B2', 'c'), mk(2, 'project', 'MP-II', 'B2', 'c'), mk(3, 'activity', 'LIBRARY', 'B2', 'l')];
+  const row = buildSheets({ type: 'class', meta: vi, slots: day, faculty: [], settings: {}, semKey: 'VI', section: 'IT-1' })[0].rows[0];
+  assert.deepEqual(row.lines[1].map((c) => c.text), ['MP-II (B2)', 'LIBRARY (B2)']);
+});

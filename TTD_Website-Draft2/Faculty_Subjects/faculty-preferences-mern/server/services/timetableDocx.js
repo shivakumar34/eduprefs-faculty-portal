@@ -77,18 +77,25 @@ function buildSection(sh) {
     ...sh.periodHeads.slice(3).map((p) => cell(p.label, PERIOD_COL[p.p] - 1, 1, { bold: true, fill: HEAD, size: 8.5 })),
   ] }));
   const rowH = landscape ? 800 : 640;
-  sh.rows.forEach((row, d) => {
-    const before = row.cells.filter((c) => PERIOD_COL[c.p] < 5);
-    const after = row.cells.filter((c) => PERIOD_COL[c.p] > 5);
-    gridRows.push(new TableRow({
-      height: { value: rowH, rule: HeightRule.ATLEAST },
-      children: [
-        cell(FULL_DAY[row.day] || row.day, 0, 1, { bold: true, fill: SIDE, size: 10, align: AlignmentType.LEFT }),
-        ...before.map((c) => cell(c.text, PERIOD_COL[c.p] - 1, c.span, { bold: false, size: c.text.length > 24 ? 8.5 : 10 })),
-        ...(d === 0 ? [cell('LUNCH', 4, 1, { bold: true, fill: SIDE, size: 9, rowSpan: sh.rows.length })] : []),
-        ...after.map((c) => cell(c.text, PERIOD_COL[c.p] - 1, c.span, { bold: false, size: c.text.length > 24 ? 8.5 : 10 })),
-      ],
-    }));
+  const totalLines = sh.rows.reduce((a, r) => a + (r.lines ? r.lines.length : 1), 0);
+  let first = true;
+  sh.rows.forEach((row) => {
+    const lines = row.lines || [row.cells];
+    lines.forEach((cells, li) => {
+      const before = cells.filter((c) => PERIOD_COL[c.p] < 5);
+      const after = cells.filter((c) => PERIOD_COL[c.p] > 5);
+      const grid = (c) => cell(c.text, PERIOD_COL[c.p] - 1, c.span, { bold: false, size: c.text.length > 24 ? 8.5 : 10, rowSpan: c.rowspan > 1 ? c.rowspan : undefined });
+      gridRows.push(new TableRow({
+        height: { value: lines.length > 1 ? Math.round((rowH * 1.3) / lines.length) : rowH, rule: HeightRule.ATLEAST },
+        children: [
+          ...(li === 0 ? [cell(FULL_DAY[row.day] || row.day, 0, 1, { bold: true, fill: SIDE, size: 10, align: AlignmentType.LEFT, rowSpan: lines.length > 1 ? lines.length : undefined })] : []),
+          ...before.map(grid),
+          ...(first ? [cell('LUNCH', 4, 1, { bold: true, fill: SIDE, size: 9, rowSpan: totalLines })] : []),
+          ...after.map(grid),
+        ],
+      }));
+      first = false;
+    });
   });
   children.push(new Table({ width: { size: total, type: WidthType.DXA }, columnWidths: cw, rows: gridRows }));
   children.push(new Paragraph({ spacing: { after: 120 }, children: [] }));
