@@ -138,6 +138,9 @@ export default function TimetablePage() {
   const [section, setSection] = useState('');
   const [facultyId, setFacultyId] = useState('');
   const [room, setRoom] = useState('');
+  const [withSign, setWithSign] = useState(() => {
+    try { return localStorage.getItem('tt-with-sign') !== '0'; } catch { return true; }
+  }); // tick = signatures in the downloaded class timetable
   const [dialog, setDialog] = useState(null); // { day, period, existing[] }
   const [availability, setAvailability] = useState(null);
 
@@ -228,6 +231,7 @@ export default function TimetablePage() {
   const download = async (all, format = 'xlsx', group, extra = {}) => {
     const q = { type: view, format, ...params, ...extra };
     if (all) q.all = 1;
+    if (view === 'class' && !withSign) q.sign = 0;
     if (group) q.group = group;
     else if (view === 'class') Object.assign(q, { semKey, section });
     if (extra.semAll) delete q.all;
@@ -307,7 +311,20 @@ export default function TimetablePage() {
           )}
         </div>
 
-        <div className="flex gap-2 flex-wrap">
+        <div className="flex gap-2 flex-wrap items-center">
+          {view === 'class' && (
+            <label className="flex items-center gap-1.5 text-sm border rounded-md px-2.5 py-1.5 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={withSign}
+                onChange={(e) => {
+                  setWithSign(e.target.checked);
+                  try { localStorage.setItem('tt-with-sign', e.target.checked ? '1' : '0'); } catch { /* ignore */ }
+                }}
+              />
+              Include signatures in download
+            </label>
+          )}
           <Button variant="outline" size="sm" onClick={() => download(false)}>
             <Download className="w-4 h-4 mr-1" /> This one (Excel)
           </Button>

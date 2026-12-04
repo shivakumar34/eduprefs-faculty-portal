@@ -481,6 +481,7 @@ export const exportTimetable = async (req, res, next) => {
       room: req.query.room,
       semAll: req.query.semAll === '1',
       program: req.query.program,
+      sign: req.query.sign !== '0', // sign=0 prints the timetable without the signature pictures
     };
     const fmt = ['pdf', 'docx'].includes(req.query.format) ? req.query.format : 'xlsx';
     const buffer = fmt === 'pdf' ? await buildTimetablePdf(opts) : fmt === 'docx' ? await buildTimetableDocx(opts) : Buffer.from(await buildTimetableWorkbook(opts));
