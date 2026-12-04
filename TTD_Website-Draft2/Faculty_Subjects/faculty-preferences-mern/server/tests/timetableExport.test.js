@@ -240,3 +240,13 @@ test('an all-labs sheet set can be limited to the labs of a lab operator', async
   assert.equal(buildSheets(o).length, 3);
   assert.equal(buildSheets({ ...o, rooms: ['B'] }).length, 1);
 });
+
+test('signKeys prints only the chosen signatures', async () => {
+  const { buildSheets } = await import('../services/timetableLayout.js');
+  const meta = { academicYear: '2026-2027', semType: 'Even', days: ['MON'], lunchAfterPeriod: 3, periods: [1, 2, 3, 4, 5, 6].map((n) => ({ n, label: 'p' + n })), classes: [], labRooms: ['L'] };
+  const settings = { coordinators: [], signatures: { ttIncharge: 'a', ttIncharge2: 'b', hod: 'c' } };
+  const base = { type: 'room', meta, slots: [], faculty: [], settings, room: 'L' };
+  assert.deepEqual(Object.keys(buildSheets({ ...base, signKeys: ['ttIncharge', 'hod'] })[0].signatures).sort(), ['hod', 'ttIncharge']);
+  assert.deepEqual(buildSheets({ ...base, signKeys: [] })[0].signatures, {});
+  assert.equal(Object.keys(buildSheets(base)[0].signatures).length, 3);
+});

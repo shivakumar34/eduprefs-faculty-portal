@@ -496,6 +496,7 @@ export const exportTimetable = async (req, res, next) => {
       semAll: req.query.semAll === '1',
       program: req.query.program,
       rooms: ls || undefined, // an 'all labs' download of a lab operator holds only the assigned labs
+      signKeys: req.query.signs !== undefined ? String(req.query.signs).split(',').filter(Boolean) : undefined, // signs=ttIncharge,hod ; signs= prints none
       sign: req.query.sign !== '0', // sign=0 prints the timetable without the signature pictures
     };
     const fmt = ['pdf', 'docx'].includes(req.query.format) ? req.query.format : 'xlsx';
