@@ -355,10 +355,10 @@ function roomSubjectTable(mine) {
       const tag = (p) => (people.length > 1 && p.batches.size ? ` (${[...p.batches].sort().join(', ')})` : '');
       rows.push([
         i === 0 ? { text: c.code, span: 1, rowspan: secs.length, align: 'center' } : { skip: true, span: 1 },
-        i === 0 ? { text: c.name, span: 2, rowspan: secs.length, align: 'center' } : { skip: true, span: 2 },
+        i === 0 ? { text: c.name, span: 1, rowspan: secs.length, align: 'center' } : { skip: true, span: 1 },
         i === 0 ? { text: c.abbr, span: 1, rowspan: secs.length, align: 'center' } : { skip: true, span: 1 },
-        { text: sectionLabel(sec.semKey, sec.section), span: 2, align: 'center' },
-        { text: people.map((p) => clean(p.f.fullName) + tag(p)).join('\n'), span: 1, bold: true, size: 11 },
+        { text: sectionLabel(sec.semKey, sec.section).replace(/ (SEM) /, ' $1\n'), span: 1, align: 'center' }, // one column: class on the first line, section below
+        { text: people.map((p) => clean(p.f.fullName) + tag(p)).join('\n'), span: 3, bold: true, size: 11 },
         { text: people.map((p) => p.f.phone || '').join('\n'), span: 1, align: 'center' },
       ]);
     });
@@ -395,7 +395,7 @@ function roomSheet(meta, slots, room, settings = {}) {
     ...common(meta),
     rows: gridRows(meta, mine, (s) => `${courseAbbrOf(s)} ${s.semKey || ''} SEM ${s.section || ''}${s.batch ? '-' + s.batch : ''}`),
     tables: mine.length
-      ? [{ head: [['Sub. Code', 1], ['Subject Name', 2], ['Abbrev.', 1], ['Section', 2], ['Name of the Faculty', 1], ['Contact', 1]], rows: roomSubjectTable(mine) }]
+      ? [{ head: [['Sub. Code', 1], ['Subject Name', 1], ['Abbrev.', 1], ['Section', 1], ['Name of the Faculty', 3], ['Contact', 1]], rows: roomSubjectTable(mine) }]
       : [],
     details: [
       ...person('Name of the Lab In-charge', lab.incharge),
