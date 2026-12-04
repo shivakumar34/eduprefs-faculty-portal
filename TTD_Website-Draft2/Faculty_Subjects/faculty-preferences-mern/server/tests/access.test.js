@@ -33,3 +33,17 @@ test('requireAccess lets admin and granted teachers through, refuses everybody e
   assert.equal(run({ role: 'teacher', access: [] }, 'timetable'), 403);
   assert.equal(run({ role: 'teacher', access: ['users'] }, 'timetable', 'users'), 'next');
 });
+
+test('download-only office accounts: view areas, lab scope', async () => {
+  const { canViewTimetable, labScope, hasAccess, cleanAccess, cleanLabs } = await import('../services/access.js');
+  const steno = { role: 'staff', access: ['timetableView', 'allocationsView'], labs: [] };
+  const operator = { role: 'staff', access: ['timetableView'], labs: ['IT-LAB-1 (L-103)'] };
+  assert.ok(canViewTimetable(steno) && canViewTimetable(operator));
+  assert.ok(!hasAccess(steno, 'timetable') && !hasAccess(steno, 'allocations')); // nothing can be changed
+  assert.equal(labScope(steno), null);
+  assert.deepEqual(labScope(operator), ['IT-LAB-1 (L-103)']);
+  assert.equal(labScope({ role: 'admin', labs: ['x'] }), null);
+  assert.equal(labScope({ role: 'staff', access: ['timetable'], labs: ['x'] }), null);
+  assert.deepEqual(cleanAccess(['timetableView', 'nope', 'timetableView']), ['timetableView']);
+  assert.deepEqual(cleanLabs([' A ', 'A', '', 'B']), ['A', 'B']);
+});

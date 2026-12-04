@@ -232,3 +232,11 @@ test('second Time Table member signature is carried on the sheets and dropped wi
   assert.equal(buildSheets(base)[0].signatures.ttIncharge2, 'b');
   assert.deepEqual(buildSheets({ ...base, sign: false })[0].signatures, {});
 });
+
+test('an all-labs sheet set can be limited to the labs of a lab operator', async () => {
+  const { buildSheets } = await import('../services/timetableLayout.js');
+  const meta = { academicYear: '2026-2027', semType: 'Even', days: ['MON'], lunchAfterPeriod: 3, periods: [1, 2, 3, 4, 5, 6].map((n) => ({ n, label: 'p' + n })), classes: [], labRooms: ['A', 'B', 'C'] };
+  const o = { type: 'room', meta, slots: [], faculty: [], settings: { coordinators: [] }, all: true };
+  assert.equal(buildSheets(o).length, 3);
+  assert.equal(buildSheets({ ...o, rooms: ['B'] }).length, 1);
+});

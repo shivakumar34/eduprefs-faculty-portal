@@ -24,12 +24,17 @@ const userSchema = new mongoose.Schema(
     },
     role: {
       type: String,
-      enum: ['admin', 'teacher'],
+      enum: ['admin', 'teacher', 'staff'], // staff = office staff / lab operator: not faculty, download-only access
       default: 'teacher',
     },
     // Areas of the portal this person may manage besides their own faculty work (see services/access.js).
     // Only an admin can change these.
     access: {
+      type: [String],
+      default: [],
+    },
+    // Lab operators: the lab rooms they may open and download (empty = all labs)
+    labs: {
       type: [String],
       default: [],
     },

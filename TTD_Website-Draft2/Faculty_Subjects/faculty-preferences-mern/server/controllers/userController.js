@@ -1,11 +1,37 @@
 import User from '../models/User.js';
-import { cleanAccess, cleanResponsibilities } from '../services/access.js';
+import { cleanAccess, cleanLabs, cleanResponsibilities } from '../services/access.js';
 import Allocation from '../models/Allocation.js';
 import Preference from '../models/Preference.js';
 import PreferenceForm from '../models/PreferenceForm.js';
 import bcrypt from 'bcryptjs';
 
 const DEFAULT_PASSWORD = process.env.DEFAULT_TEACHER_PASSWORD || 'cbitit@123';
+
+// @desc    Create an office account (steno, lab operator): not faculty, download-only access (Admin only)
+// @route   POST /api/users/create-staff
+export const createStaff = async (req, res, next) => {
+  try {
+    const { email, fullName, designation, phone, password, access, labs } = req.body;
+    if (!email || !fullName) return res.status(400).json({ success: false, message: 'Name and email are required' });
+    const taken = await User.findOne({ email: String(email).toLowerCase().trim() });
+    if (taken) return res.status(400).json({ success: false, message: 'Email already exists' });
+    const viewOnly = cleanAccess(access).filter((a) => a === 'timetableView' || a === 'allocationsView'); // never more than download
+    const user = await User.create({
+      email,
+      fullName,
+      designation: designation || 'Office staff',
+      phone,
+      role: 'staff',
+      access: viewOnly,
+      labs: cleanLabs(labs),
+      password: password || DEFAULT_PASSWORD,
+      isFirstLogin: !password,
+    });
+    res.status(201).json({ success: true, data: { _id: user._id, email: user.email, fullName: user.fullName, role: user.role, access: user.access, labs: user.labs, designation: user.designation, phone: user.phone } });
+  } catch (error) {
+    next(error);
+  }
+};
 
 // @desc    Create teacher (Admin only)
 // @route   POST /api/users/create-teacher
@@ -147,15 +173,16 @@ export const updateUser = async (req, res, next) => {
   try {
     const target = await User.findById(req.params.id);
     if (target && outranks(req, target)) return res.status(403).json(FORBIDDEN);
-    const { fullName, email, role, department, designation, phone, facultyId, access, responsibilities } = req.body;
+    const { fullName, email, role, department, designation, phone, facultyId, access, responsibilities, labs } = req.body;
     const set = { fullName, email, department, designation, phone, facultyId };
     // Who is an admin, what each person may manage and their roles are changed by an admin only: someone who
     // was given the Teachers area could otherwise make themselves admin.
     if (req.user.role === 'admin') {
-      set.role = role;
+      set.role = target?.role === 'staff' ? 'staff' : role; // an office account never turns into faculty by an edit
+      if (labs !== undefined) set.labs = cleanLabs(labs);
       if (access !== undefined) set.access = cleanAccess(access);
       if (responsibilities !== undefined) set.responsibilities = cleanResponsibilities(responsibilities);
-    } else if (role !== undefined || access !== undefined || responsibilities !== undefined) {
+    } else if (role !== undefined || access !== undefined || responsibilities !== undefined || labs !== undefined) {
       return res.status(403).json({ success: false, message: 'Only an admin can change roles and access' });
     }
     Object.keys(set).forEach((k) => set[k] === undefined && delete set[k]); // only change what was sent
@@ -407,8 +434,8 @@ export const resetTeacherPassword = async (req, res, next) => {
     if (!user) {
       return res.status(404).json({ success: false, message: 'User not found' });
     }
-    if (user.role !== 'teacher') {
-      return res.status(400).json({ success: false, message: 'Only faculty passwords can be reset here' });
+    if (user.role !== 'teacher' && user.role !== 'staff') {
+      return res.status(400).json({ success: false, message: 'Only faculty and office staff passwords can be reset here' });
     }
     if (outranks(req, user)) return res.status(403).json(FORBIDDEN);
     user.password = DEFAULT_PASSWORD;

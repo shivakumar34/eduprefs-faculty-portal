@@ -20,7 +20,7 @@ const router = express.Router();
 
 router.use(protect);
 
-router.route('/').get(requireAccess('allocations'), getAllocations);
+router.route('/').get(requireAccess('allocations', 'allocationsView'), getAllocations);
 
 router.route('/my-subjects').get(getMyAllocations);
 
@@ -37,7 +37,7 @@ router.route('/template/:formId').get(requireAccess('allocations'), downloadAllo
 router.route('/import/:formId/preview').post(requireAccess('allocations'), previewAllocationImport);
 router.route('/import/:formId/commit').post(requireAccess('allocations'), commitAllocationImport);
 
-router.route('/report/:formId').get(requireAccess('allocations'), downloadAllocationReport);
+router.route('/report/:formId').get(requireAccess('allocations', 'allocationsView'), downloadAllocationReport);
 router.route('/publish/:formId').post(requireAccess('allocations'), publishAllocations);
 
 router.route('/remove-multiple').post(requireAccess('allocations'), removeMultipleAllocations);

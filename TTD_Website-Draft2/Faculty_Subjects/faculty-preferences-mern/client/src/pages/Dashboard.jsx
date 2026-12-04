@@ -2,13 +2,13 @@ import { useEffect, useState } from 'react';
 import { DashboardLayout } from '../components/DashboardLayout';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
 import { Button } from '../components/ui/button';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Navigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import api from '../utils/api';
 import { BookOpen, Users, ListOrdered, BarChart3, ArrowRight, CheckCircle2, Clock } from 'lucide-react';
 
 export default function Dashboard() {
-  const { user, isAdmin } = useAuth();
+  const { user, isAdmin, isStaff, can } = useAuth();
   const navigate = useNavigate();
   const [subjects, setSubjects] = useState([]);
   const [teachers, setTeachers] = useState([]);
@@ -18,6 +18,7 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    if (isStaff) { setLoading(false); return; } // office accounts have no faculty dashboard
     fetchData();
   }, []);
 
@@ -45,6 +46,8 @@ export default function Dashboard() {
       setLoading(false);
     }
   };
+
+  if (isStaff) return <Navigate to={can('timetableView') ? '/timetable' : '/downloads'} replace />;
 
   if (loading) {
     return (
