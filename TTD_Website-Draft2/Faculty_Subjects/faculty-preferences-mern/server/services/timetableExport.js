@@ -207,8 +207,8 @@ function drawExcel(wb, sh, ctx = {}) {
     }
     ws.getRow(r).height = t.head.some(([x, sp]) => String(x).length > sp * 11) ? 34 : 20;
     let col = 1;
-    t.head.forEach(([text, span]) => {
-      if (span > 1) ws.mergeCells(r, col, r, col + span - 1);
+    t.head.forEach(([text, span, down]) => {
+      if (span > 1 || down) ws.mergeCells(r, col, r + (down ? 1 : 0), col + span - 1);
       ws.getCell(r, col).value = text;
       col += span;
     });
@@ -440,8 +440,8 @@ function pdfPage(doc, sh, ctx = {}) {
       y += 16 * k;
     }
     let col = 1;
-    t.head.forEach(([text, span]) => {
-      cell(col, span, y, 16 * k, text, { fill: true, bold: true, size: 10 });
+    t.head.forEach(([text, span, down]) => {
+      cell(col, span, y, 16 * k + (down ? heights[0] : 0), text, { fill: true, bold: true, size: 10 });
       col += span;
     });
     y += 16 * k;
