@@ -494,6 +494,7 @@ export const exportTimetable = async (req, res, next) => {
       settings,
       all: req.query.all === '1',
       group: req.query.group,
+      dept: req.query.dept,
       semKey: req.query.semKey,
       section: req.query.section,
       id: req.query.id,
