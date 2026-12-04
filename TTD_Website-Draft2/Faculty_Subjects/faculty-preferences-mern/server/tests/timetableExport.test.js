@@ -215,3 +215,11 @@ test('individual timetable workload: values centred, WORK LOAD heading merged do
   const down = Object.values(wb.worksheets[0]._merges).map((m) => m.model).filter((m) => m.left === 1 && m.right === 1 && m.bottom - m.top === 1);
   assert.ok(down.length >= 1);
 });
+
+test('lab timetables: every lab grid has the same day-row height', async () => {
+  const { buildSheets, LAB_DAY_H } = await import('../services/timetableLayout.js');
+  const meta = { academicYear: '2026-2027', semType: 'Even', days: ['MON', 'TUE'], lunchAfterPeriod: 3, periods: [1, 2, 3, 4, 5, 6].map((n) => ({ n, label: 'p' + n })), classes: [], labRooms: ['A', 'B'] };
+  const sheets = buildSheets({ type: 'room', meta, slots: [], faculty: [], settings: { coordinators: [] }, all: true });
+  assert.equal(sheets.length, 2);
+  assert.ok(sheets.every((s) => s.fixedDay === LAB_DAY_H));
+});

@@ -101,7 +101,7 @@ function drawExcel(wb, sh, ctx = {}) {
   const SPLIT_DAY = 1.3;
   const dayUnits = sh.rows.reduce((a, r) => a + (r.lines ? SPLIT_DAY : 1), 0) || sh.days.length;
   const lineCount = sh.rows.reduce((a, r) => a + (r.lines ? r.lines.length : 1), 0) || sh.days.length;
-  const dayH = Math.max(36, Math.min(landscape ? 100 : 110, (availH / scale - fixed) / dayUnits));
+  const dayH = sh.fixedDay || Math.max(36, Math.min(landscape ? 100 : 110, (availH / scale - fixed) / dayUnits));
 
   const style = (cell, o = {}) => {
     cell.font = { name: FONT, size: o.size || 12, bold: !!o.bold, italic: !!o.italic, underline: !!o.underline, color: o.color ? { argb: o.color } : undefined };
@@ -363,12 +363,12 @@ function pdfPage(doc, sh, ctx = {}) {
     );
     return 17 * sh.titles.length * k + (sh.details || []).length * 15 * k + 20 * k + 14 + 2 * 16 * k + 10 * k + tables + (SIGN_H + 42) * k + 4;
   };
-  const minDay = 30;
+  const minDay = sh.fixedDay || 30;
   let k = 1;
   while (k > 0.5 && natural(k) + sh.days.length * minDay * k > pageH) k -= 0.02;
   const fixed = natural(k);
   const dayUnits = sh.rows.reduce((a, r) => a + (r.lines ? 1.3 : 1), 0) || sh.days.length;
-  const dayH = Math.max(minDay * k, Math.min(landscape ? 95 : 110, (pageH - fixed) / dayUnits));
+  const dayH = sh.fixedDay ? sh.fixedDay * k : Math.max(minDay * k, Math.min(landscape ? 95 : 110, (pageH - fixed) / dayUnits));
   const hh = 16 * k;
 
   const colorOf = { blue: '#000099', red: '#C00000', black: '#000' };
