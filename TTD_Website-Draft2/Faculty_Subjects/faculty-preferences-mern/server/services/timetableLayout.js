@@ -438,6 +438,8 @@ export function buildSheets(opts) {
   sheets.forEach((sh) => {
     // individual timetables keep the two labels but carry no signature pictures; sign === false leaves them out everywhere
     sh.signatures = opts.type === 'faculty' || opts.sign === false ? {} : signatures;
+    // opts.signKeys: only these signatures are printed (e.g. one Time Table in-charge instead of two)
+    if (Array.isArray(opts.signKeys)) sh.signatures = Object.fromEntries(Object.entries(sh.signatures).filter(([k]) => opts.signKeys.includes(k)));
   });
   return sheets;
 }

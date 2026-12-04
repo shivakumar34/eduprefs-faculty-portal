@@ -125,6 +125,8 @@ const yearOptions = (current) => {
   return [start - 3, start - 2, start - 1, start, start + 1, start + 2].map((y) => `${y}-${y + 1}`);
 };
 
+const SIGN_KEYS = ['ttIncharge', 'ttIncharge2', 'hod'];
+
 export default function TimetablePage() {
   const { user, can } = useAuth();
   const isAdmin = can('timetable'); // admin, or a teacher who was given the Timetable area
@@ -141,9 +143,16 @@ export default function TimetablePage() {
   const [section, setSection] = useState('');
   const [facultyId, setFacultyId] = useState('');
   const [room, setRoom] = useState('');
-  const [withSign, setWithSign] = useState(() => {
-    try { return localStorage.getItem('tt-with-sign') !== '0'; } catch { return true; }
-  }); // tick = signatures in the downloaded class timetable
+  // Which signatures go on the downloaded class / lab timetables (remembered in the browser)
+  const [signs, setSigns] = useState(() => {
+    const all = { ttIncharge: true, ttIncharge2: true, hod: true };
+    try {
+      const saved = JSON.parse(localStorage.getItem('tt-signs') || 'null');
+      if (saved) return { ...all, ...saved };
+      if (localStorage.getItem('tt-with-sign') === '0') return { ttIncharge: false, ttIncharge2: false, hod: false };
+    } catch { /* ignore */ }
+    return all;
+  });
   const [dialog, setDialog] = useState(null); // { day, period, existing[] }
   const [availability, setAvailability] = useState(null);
 
@@ -234,7 +243,7 @@ export default function TimetablePage() {
   const download = async (all, format = 'xlsx', group, extra = {}) => {
     const q = { type: view, format, ...params, ...extra };
     if (all) q.all = 1;
-    if ((view === 'class' || view === 'room') && !withSign) q.sign = 0;
+    if ((view === 'class' || view === 'room') && !(signs.ttIncharge && signs.ttIncharge2 && signs.hod)) q.signs = SIGN_KEYS.filter((k) => signs[k]).join(',');
     if (group) q.group = group;
     else if (view === 'class') Object.assign(q, { semKey, section });
     if (extra.semAll) delete q.all;
@@ -318,17 +327,23 @@ export default function TimetablePage() {
 
         <div className="flex gap-2 flex-wrap items-center">
           {(view === 'class' || view === 'room') && (
-            <label className="flex items-center gap-1.5 text-sm border rounded-md px-2.5 py-1.5 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={withSign}
-                onChange={(e) => {
-                  setWithSign(e.target.checked);
-                  try { localStorage.setItem('tt-with-sign', e.target.checked ? '1' : '0'); } catch { /* ignore */ }
-                }}
-              />
-              Include signatures in download
-            </label>
+            <div className="flex items-center gap-3 text-sm border rounded-md px-2.5 py-1.5 select-none flex-wrap">
+              <span className="text-muted-foreground">Signatures:</span>
+              {[['ttIncharge', 'TT in-charge 1'], ['ttIncharge2', 'TT in-charge 2'], ['hod', 'HOD']].map(([k, label]) => (
+                <label key={k} className="flex items-center gap-1.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={!!signs[k]}
+                    onChange={(e) => {
+                      const next = { ...signs, [k]: e.target.checked };
+                      setSigns(next);
+                      try { localStorage.setItem('tt-signs', JSON.stringify(next)); } catch { /* ignore */ }
+                    }}
+                  />
+                  {label}
+                </label>
+              ))}
+            </div>
           )}
           <Button variant="outline" size="sm" onClick={() => download(false)}>
             <Download className="w-4 h-4 mr-1" /> This one (Excel)
