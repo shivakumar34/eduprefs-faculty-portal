@@ -47,3 +47,11 @@ test('download-only office accounts: view areas, lab scope', async () => {
   assert.deepEqual(cleanAccess(['timetableView', 'nope', 'timetableView']), ['timetableView']);
   assert.deepEqual(cleanLabs([' A ', 'A', '', 'B']), ['A', 'B']);
 });
+
+test('website in-charge area is a known, non-editing area', async () => {
+  const { AREAS, hasAccess, canViewTimetable } = await import('../services/access.js');
+  assert.ok(AREAS.timetableClassLab);
+  const u = { role: 'teacher', access: ['timetableClassLab'] };
+  assert.ok(hasAccess(u, 'timetableClassLab'));
+  assert.ok(!hasAccess(u, 'timetable') && !canViewTimetable(u)); // individual timetables of others stay closed
+});

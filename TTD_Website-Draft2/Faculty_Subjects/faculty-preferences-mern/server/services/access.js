@@ -7,6 +7,7 @@ export const AREAS = {
   allocations: 'Subject allocation: subjects, preference forms, submissions and allocating subjects to faculty',
   users: 'Teachers: add, edit, reset passwords and delete teachers',
   // Download-only areas for office staff and lab operators: they can see and download, never change anything
+  timetableClassLab: 'Website in-charge: view and download all class and lab timetables, and their own individual timetable',
   timetableView: 'Timetable (download only): view and download class, individual and lab timetables',
   allocationsView: 'Subject allocation (download only): download the allocation and preference reports',
 };
