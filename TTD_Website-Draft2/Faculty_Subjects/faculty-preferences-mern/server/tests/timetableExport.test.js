@@ -199,6 +199,7 @@ test('individual timetable: one subject for several sections is written once ("D
   assert.match(same, /^.*IV SEM IT-2 \/ IT-3$/);
   assert.equal((same.match(/IV SEM/g) || []).length, 1);
   assert.equal((text([mk('IT-2'), mk('IT-3', 'Other Subject')]).match(/IV SEM/g) || []).length, 2);
+});
 
 test('individual timetable workload: values centred, WORK LOAD heading merged down', async () => {
   const { buildSheets } = await import('../services/timetableLayout.js');
