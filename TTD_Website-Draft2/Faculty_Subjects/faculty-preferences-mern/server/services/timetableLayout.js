@@ -79,7 +79,7 @@ function gridRows(meta, slots, textFor, opts = {}) {
       const byBlock = new Map();
       today.filter((s) => s.period === p.n && (!only || only(s))).forEach((s) => byBlock.set(s.blockId, s));
       const blocks = [...byBlock.values()];
-      return { p: p.n, key: [...byBlock.keys()].sort().join('|'), text: [...new Set(blocks.map(textFor))].join(' / ') };
+      return { p: p.n, key: [...byBlock.keys()].sort().join('|'), text: opts.joinBlocks ? opts.joinBlocks(blocks) : [...new Set(blocks.map(textFor))].join(' / ') };
     };
     const plain = () => runs(meta, meta.periods.map((p) => info(p)));
 
@@ -265,6 +265,22 @@ export function workloadOf(slots, f, settings = {}) {
   return { theory, practical, projects, mentor, others, total: theory + practical + projects + mentor + others, manualProjects: manual.projects ?? null };
 }
 
+// Text of one cell of an individual timetable. The same subject of the same semester taught to several sections in
+// that period (a combined elective) is written once: "DM IV SEM IT-2 / IT-3". Different subjects stay separate.
+function facultyCellText(blocks) {
+  const groups = new Map();
+  for (const s of blocks) {
+    const head = `${courseAbbrOf(s)}${s.semKey ? ' ' + s.semKey + ' SEM' : ''}`;
+    const key = `${head}|${batchSuffix(s)}`;
+    if (!groups.has(key)) groups.set(key, { head, batch: batchSuffix(s), sections: [] });
+    const sec = s.section || '';
+    if (!groups.get(key).sections.includes(sec)) groups.get(key).sections.push(sec);
+  }
+  return [...groups.values()]
+    .map((g) => `${g.head}${g.sections.filter(Boolean).length ? ' ' + g.sections.filter(Boolean).sort().join(' / ') : ''}${g.batch}`)
+    .join(' / ');
+}
+
 function facultySheet(meta, slots, f, settings) {
   const mine = slots.filter((s) => (s.faculty || []).some((x) => idOf(x) === idOf(f)));
   const w = workloadOf(slots, f, settings);
@@ -278,7 +294,7 @@ function facultySheet(meta, slots, f, settings) {
     ],
     infoLine: [`Name: ${clean(f.fullName)}`, f.phone ? `Ph: ${f.phone}` : '', ''],
     ...common(meta),
-    rows: gridRows(meta, mine, (s) => `${courseAbbrOf(s)}${s.semKey ? ' ' + s.semKey + ' SEM ' + (s.section || '') : ''}${batchSuffix(s)}`),
+    rows: gridRows(meta, mine, (s) => `${courseAbbrOf(s)}${s.semKey ? ' ' + s.semKey + ' SEM ' + (s.section || '') : ''}${batchSuffix(s)}`, { joinBlocks: facultyCellText }),
     tables: [
       {
         // the WORK LOAD heading and the blank column are merged down over the value row; values are centred
