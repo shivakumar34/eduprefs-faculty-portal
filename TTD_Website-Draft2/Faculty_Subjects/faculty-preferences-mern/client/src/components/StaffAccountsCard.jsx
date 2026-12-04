@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { KeyRound, Trash2, UserPlus } from 'lucide-react';
+import { KeyRound, Pencil, Trash2, UserPlus } from 'lucide-react';
 import api from '../utils/api';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card';
 import { Button } from './ui/button';
@@ -20,6 +20,7 @@ export default function StaffAccountsCard({ canManage }) {
   const [form, setForm] = useState(blank);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [edit, setEdit] = useState(null); // account being edited: { _id, fullName, email, phone, kind, labs }
 
   const load = () => api.get('/users').then((r) => setList((r.data.data || []).filter((u) => u.role === 'staff'))).catch(() => {});
   useEffect(() => {
@@ -57,6 +58,33 @@ export default function StaffAccountsCard({ canManage }) {
       setList((p) => p.map((x) => (x._id === u._id ? { ...x, labs } : x)));
     } catch (e) {
       toast.error(e.response?.data?.message || 'Could not save');
+    }
+  };
+
+  const startEdit = (u) => setEdit({
+    _id: u._id, fullName: u.fullName || '', email: u.email || '', phone: u.phone || '',
+    kind: (u.labs || []).length || !(u.access || []).includes('allocationsView') ? 'lab' : 'office',
+    labs: u.labs || [],
+  });
+
+  const saveEdit = async () => {
+    if (!edit.fullName.trim() || !edit.email.trim()) return toast.error('Name and email are required');
+    if (edit.kind === 'lab' && !edit.labs.length) return toast.error('Pick at least one lab for a lab operator');
+    setBusy(true);
+    try {
+      const kind = KINDS.find((k) => k.id === edit.kind);
+      const res = await api.put(`/users/${edit._id}`, {
+        fullName: edit.fullName.trim(), email: edit.email.trim(), phone: edit.phone,
+        designation: edit.kind === 'lab' ? 'Lab operator' : 'Office staff',
+        access: kind.access, labs: edit.kind === 'lab' ? edit.labs : [],
+      });
+      setList((p) => p.map((x) => (x._id === edit._id ? { ...x, ...res.data.data } : x)));
+      toast.success('Account updated');
+      setEdit(null);
+    } catch (e) {
+      toast.error(e.response?.data?.message || 'Could not update (is the email already used?)');
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -137,12 +165,43 @@ export default function StaffAccountsCard({ canManage }) {
               </div>
               {canManage && (
                 <div className="flex gap-2">
+                  <Button size="sm" variant="outline" onClick={() => startEdit(u)}><Pencil className="w-4 h-4 mr-1" /> Edit</Button>
                   <Button size="sm" variant="outline" onClick={() => reset(u)}><KeyRound className="w-4 h-4 mr-1" /> Reset password</Button>
                   <Button size="sm" variant="ghost" onClick={() => remove(u)}><Trash2 className="w-4 h-4 mr-1" /> Delete</Button>
                 </div>
               )}
             </div>
-            {(u.labs || []).length > 0 && canManage && (
+            {edit?._id === u._id && (
+              <div className="border rounded-md p-3 space-y-3 bg-muted/30">
+                <div className="flex flex-wrap gap-2">
+                  {KINDS.map((k) => (
+                    <Button key={k.id} size="sm" variant={edit.kind === k.id ? 'default' : 'outline'} onClick={() => setEdit({ ...edit, kind: k.id })}>{k.label}</Button>
+                  ))}
+                </div>
+                <div className="grid md:grid-cols-3 gap-3">
+                  <div><Label>Name</Label><Input value={edit.fullName} onChange={(e) => setEdit({ ...edit, fullName: e.target.value })} /></div>
+                  <div><Label>Email (login)</Label><Input type="email" value={edit.email} onChange={(e) => setEdit({ ...edit, email: e.target.value })} /></div>
+                  <div><Label>Phone</Label><Input value={edit.phone} onChange={(e) => setEdit({ ...edit, phone: e.target.value })} /></div>
+                </div>
+                {edit.kind === 'lab' && (
+                  <div>
+                    <Label>Labs this person may download</Label>
+                    <div className="flex flex-wrap gap-3 mt-1">
+                      {labRooms.map((r) => (
+                        <label key={r} className="flex items-center gap-1.5 text-sm">
+                          <input type="checkbox" checked={edit.labs.includes(r)} onChange={() => setEdit({ ...edit, labs: toggleLab(edit.labs, r) })} /> {r}
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                <div className="flex gap-2">
+                  <Button size="sm" disabled={busy} onClick={saveEdit}>{busy ? 'Saving...' : 'Save'}</Button>
+                  <Button size="sm" variant="outline" onClick={() => setEdit(null)}>Cancel</Button>
+                </div>
+              </div>
+            )}
+            {(u.labs || []).length > 0 && canManage && edit?._id !== u._id && (
               <div className="flex flex-wrap gap-3">
                 {labRooms.map((r) => (
                   <label key={r} className="flex items-center gap-1.5 text-xs">
