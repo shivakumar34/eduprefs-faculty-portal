@@ -11,6 +11,7 @@ import { findCourse, groupTitleOf } from './timetableScheme.js';
 export const COL_WIDTHS_PORTRAIT = [16, 17, 17, 17, 8, 17, 17, 17];
 export const COL_WIDTHS_LANDSCAPE = [17, 23, 23, 23, 8, 23, 23, 23];
 export const colWidthsFor = (orientation) => (orientation === 'landscape' ? COL_WIDTHS_LANDSCAPE : COL_WIDTHS_PORTRAIT);
+export const LAB_DAY_H = 52; // points per day row in a lab-room timetable
 export const PERIOD_COL = { 1: 2, 2: 3, 3: 4, 4: 6, 5: 7, 6: 8 }; // 1-based sheet columns
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI'];
 
@@ -394,6 +395,7 @@ function roomSheet(meta, slots, room, settings = {}) {
     infoLine: ['', '', settings.wef ? `w.e.f: ${settings.wef}` : ''],
     ...common(meta),
     rows: gridRows(meta, mine, (s) => `${courseAbbrOf(s)} ${s.semKey || ''} SEM ${s.section || ''}${s.batch ? '-' + s.batch : ''}`),
+    fixedDay: LAB_DAY_H, // every lab's timetable grid has the same size; only the lists below it vary
     tables: mine.length
       ? [{ head: [['Sub. Code', 1], ['Subject Name', 1], ['Abbrev.', 1], ['Section', 1], ['Name of the Faculty', 3], ['Contact', 1]], rows: roomSubjectTable(mine) }]
       : [],
