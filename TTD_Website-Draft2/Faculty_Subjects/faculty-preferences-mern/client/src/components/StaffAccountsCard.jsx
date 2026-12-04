@@ -9,10 +9,12 @@ import { Label } from './ui/label';
 
 // Office accounts (steno, lab operator): not faculty, download-only. Created and changed by the admin.
 const KINDS = [
-  { id: 'office', label: 'Office staff (steno)', access: ['timetableView', 'allocationsView'], hint: 'Downloads every timetable and the subject allocation sheets' },
-  { id: 'lab', label: 'Lab operator', access: ['timetableView'], hint: 'Downloads the timetables of the labs assigned below only' },
+  { id: 'office', label: 'Steno (Admin Executive)', designation: 'Steno (Admin Executive)', access: ['timetableView', 'allocationsView'], hint: 'Downloads every timetable and the subject allocation sheets', needsLabs: false },
+  { id: 'operator', label: 'Lab operator', designation: 'Lab Operator', access: ['timetableView'], hint: 'Downloads the timetables of the labs assigned below only', needsLabs: true },
+  { id: 'programmer', label: 'Programmer', designation: 'Programmer', access: ['timetableView'], hint: 'Downloads the timetables of the labs assigned below only', needsLabs: true },
 ];
-const blank = { fullName: '', email: '', phone: '', kind: 'office', labs: [] };
+const kindOf = (u) => (u.designation === 'Programmer' ? 'programmer' : (u.access || []).includes('allocationsView') ? 'office' : 'operator');
+const blank = { fullName: '', email: '', phone: '', facultyId: '', kind: 'office', labs: [] };
 
 export default function StaffAccountsCard({ canManage }) {
   const [list, setList] = useState([]);
@@ -32,14 +34,14 @@ export default function StaffAccountsCard({ canManage }) {
 
   const create = async () => {
     if (!form.fullName.trim() || !form.email.trim()) return toast.error('Name and email are required');
-    if (form.kind === 'lab' && !form.labs.length) return toast.error('Pick at least one lab for a lab operator');
+    if (KINDS.find((k) => k.id === form.kind).needsLabs && !form.labs.length) return toast.error('Pick at least one lab for a lab operator');
     setBusy(true);
     try {
       const kind = KINDS.find((k) => k.id === form.kind);
       await api.post('/users/create-staff', {
-        fullName: form.fullName.trim(), email: form.email.trim(), phone: form.phone,
-        designation: form.kind === 'lab' ? 'Lab operator' : 'Office staff',
-        access: kind.access, labs: form.kind === 'lab' ? form.labs : [],
+        fullName: form.fullName.trim(), email: form.email.trim(), phone: form.phone, facultyId: form.facultyId.trim(),
+        designation: kind.designation,
+        access: kind.access, labs: kind.needsLabs ? form.labs : [],
       });
       toast.success('Account created. The first password is the default password; they change it on first login.');
       setForm(blank);
@@ -62,21 +64,21 @@ export default function StaffAccountsCard({ canManage }) {
   };
 
   const startEdit = (u) => setEdit({
-    _id: u._id, fullName: u.fullName || '', email: u.email || '', phone: u.phone || '',
-    kind: (u.labs || []).length || !(u.access || []).includes('allocationsView') ? 'lab' : 'office',
+    _id: u._id, fullName: u.fullName || '', email: u.email || '', phone: u.phone || '', facultyId: u.facultyId || '',
+    kind: kindOf(u),
     labs: u.labs || [],
   });
 
   const saveEdit = async () => {
     if (!edit.fullName.trim() || !edit.email.trim()) return toast.error('Name and email are required');
-    if (edit.kind === 'lab' && !edit.labs.length) return toast.error('Pick at least one lab for a lab operator');
+    if (KINDS.find((k) => k.id === edit.kind).needsLabs && !edit.labs.length) return toast.error('Pick at least one lab for a lab operator');
     setBusy(true);
     try {
       const kind = KINDS.find((k) => k.id === edit.kind);
       const res = await api.put(`/users/${edit._id}`, {
-        fullName: edit.fullName.trim(), email: edit.email.trim(), phone: edit.phone,
-        designation: edit.kind === 'lab' ? 'Lab operator' : 'Office staff',
-        access: kind.access, labs: edit.kind === 'lab' ? edit.labs : [],
+        fullName: edit.fullName.trim(), email: edit.email.trim(), phone: edit.phone, facultyId: edit.facultyId.trim(),
+        designation: kind.designation,
+        access: kind.access, labs: kind.needsLabs ? edit.labs : [],
       });
       setList((p) => p.map((x) => (x._id === edit._id ? { ...x, ...res.data.data } : x)));
       toast.success('Account updated');
@@ -115,7 +117,7 @@ export default function StaffAccountsCard({ canManage }) {
         <div className="flex items-start justify-between gap-3">
           <div>
             <CardTitle className="text-base">Office staff and lab operators</CardTitle>
-            <CardDescription>Download-only accounts. They are not faculty, never appear in faculty lists and cannot change anything. They sign in with their email.</CardDescription>
+            <CardDescription>Download-only accounts for non-teaching staff (steno, lab operator, programmer). They are not faculty, never appear in faculty lists and cannot change anything. They sign in with their email or their ID.</CardDescription>
           </div>
           {canManage && (
             <Button size="sm" onClick={() => setOpen((v) => !v)}>
@@ -133,12 +135,13 @@ export default function StaffAccountsCard({ canManage }) {
               ))}
             </div>
             <p className="text-xs text-muted-foreground">{KINDS.find((k) => k.id === form.kind).hint}</p>
-            <div className="grid md:grid-cols-3 gap-3">
+            <div className="grid md:grid-cols-4 gap-3">
               <div><Label>Name</Label><Input value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} /></div>
               <div><Label>Email (login)</Label><Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></div>
               <div><Label>Phone</Label><Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></div>
+              <div><Label>Faculty / Employee ID</Label><Input value={form.facultyId} placeholder="optional" onChange={(e) => setForm({ ...form, facultyId: e.target.value })} /></div>
             </div>
-            {form.kind === 'lab' && (
+            {KINDS.find((k) => k.id === form.kind).needsLabs && (
               <div>
                 <Label>Labs this person may download</Label>
                 <div className="flex flex-wrap gap-3 mt-1">
@@ -158,9 +161,9 @@ export default function StaffAccountsCard({ canManage }) {
           <div key={u._id} className="border rounded-md p-3 space-y-2">
             <div className="flex items-center justify-between gap-3 flex-wrap">
               <div>
-                <p className="font-medium text-sm">{u.fullName} <span className="text-muted-foreground font-normal">· {u.email}</span></p>
+                <p className="font-medium text-sm">{u.fullName} <span className="text-muted-foreground font-normal">· {u.designation || 'Office staff'}{u.facultyId ? ` · ID ${u.facultyId}` : ''} · {u.email}</span></p>
                 <p className="text-xs text-muted-foreground">
-                  {(u.access || []).includes('allocationsView') ? 'Timetables + subject allocation downloads' : (u.labs || []).length ? 'Lab operator' : 'Timetable downloads (all labs and classes)'}
+                  {(u.access || []).includes("allocationsView") ? "Timetables + subject allocation downloads" : (u.labs || []).length ? "Lab timetables of the assigned labs" : "Timetable downloads (all labs and classes)"}
                 </p>
               </div>
               {canManage && (
@@ -178,12 +181,13 @@ export default function StaffAccountsCard({ canManage }) {
                     <Button key={k.id} size="sm" variant={edit.kind === k.id ? 'default' : 'outline'} onClick={() => setEdit({ ...edit, kind: k.id })}>{k.label}</Button>
                   ))}
                 </div>
-                <div className="grid md:grid-cols-3 gap-3">
+                <div className="grid md:grid-cols-4 gap-3">
                   <div><Label>Name</Label><Input value={edit.fullName} onChange={(e) => setEdit({ ...edit, fullName: e.target.value })} /></div>
                   <div><Label>Email (login)</Label><Input type="email" value={edit.email} onChange={(e) => setEdit({ ...edit, email: e.target.value })} /></div>
                   <div><Label>Phone</Label><Input value={edit.phone} onChange={(e) => setEdit({ ...edit, phone: e.target.value })} /></div>
+                  <div><Label>Faculty / Employee ID</Label><Input value={edit.facultyId} placeholder="optional" onChange={(e) => setEdit({ ...edit, facultyId: e.target.value })} /></div>
                 </div>
-                {edit.kind === 'lab' && (
+                {KINDS.find((k) => k.id === edit.kind).needsLabs && (
                   <div>
                     <Label>Labs this person may download</Label>
                     <div className="flex flex-wrap gap-3 mt-1">

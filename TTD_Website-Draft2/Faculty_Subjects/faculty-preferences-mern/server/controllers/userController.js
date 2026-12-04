@@ -12,22 +12,25 @@ const DEFAULT_PASSWORD = process.env.DEFAULT_TEACHER_PASSWORD || 'cbitit@123';
 export const createStaff = async (req, res, next) => {
   try {
     const { email, fullName, designation, phone, password, access, labs } = req.body;
+    const facultyId = String(req.body.facultyId || '').trim().toUpperCase();
     if (!email || !fullName) return res.status(400).json({ success: false, message: 'Name and email are required' });
     const taken = await User.findOne({ email: String(email).toLowerCase().trim() });
     if (taken) return res.status(400).json({ success: false, message: 'Email already exists' });
+    if (facultyId && (await User.findOne({ facultyId }))) return res.status(400).json({ success: false, message: `Faculty ID already exists: ${facultyId}` });
     const viewOnly = cleanAccess(access).filter((a) => a === 'timetableView' || a === 'allocationsView'); // never more than download
     const user = await User.create({
       email,
       fullName,
       designation: designation || 'Office staff',
       phone,
+      ...(facultyId ? { facultyId } : {}),
       role: 'staff',
       access: viewOnly,
       labs: cleanLabs(labs),
       password: password || DEFAULT_PASSWORD,
       isFirstLogin: !password,
     });
-    res.status(201).json({ success: true, data: { _id: user._id, email: user.email, fullName: user.fullName, role: user.role, access: user.access, labs: user.labs, designation: user.designation, phone: user.phone } });
+    res.status(201).json({ success: true, data: { _id: user._id, email: user.email, fullName: user.fullName, role: user.role, access: user.access, labs: user.labs, designation: user.designation, phone: user.phone, facultyId: user.facultyId } });
   } catch (error) {
     next(error);
   }
@@ -188,6 +191,7 @@ export const updateUser = async (req, res, next) => {
     } else if (role !== undefined || access !== undefined || responsibilities !== undefined || labs !== undefined) {
       return res.status(403).json({ success: false, message: 'Only an admin can change roles and access' });
     }
+    if (set.facultyId === '') delete set.facultyId; // a blank ID never replaces a stored one (unique index)
     Object.keys(set).forEach((k) => set[k] === undefined && delete set[k]); // only change what was sent
 
     const user = await User.findByIdAndUpdate(
