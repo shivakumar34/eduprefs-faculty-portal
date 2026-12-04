@@ -368,6 +368,8 @@ const loadSettings = async (sc) => {
       const docs = await TimetableSettings.find({ $or: [{ 'signatures.ttIncharge': { $gt: '' } }, { 'signatures.hod': { $gt: '' } }] }).sort({ updatedAt: -1 }).lean();
       signatures = {
         ttIncharge: signatures.ttIncharge || docs.find((d) => d.signatures?.ttIncharge)?.signatures.ttIncharge || '',
+        // the second member's signature follows only when the first one is also being carried over (a new term)
+        ttIncharge2: signatures.ttIncharge2 || (signatures.ttIncharge ? '' : docs.find((d) => d.signatures?.ttIncharge2)?.signatures.ttIncharge2 || ''),
         hod: signatures.hod || docs.find((d) => d.signatures?.hod)?.signatures.hod || '',
       };
     }
@@ -420,7 +422,7 @@ export const saveSettings = async (req, res, next) => {
     if (classes !== undefined) set.classes = classes || [];
     if (signatures !== undefined) {
       const clean = {};
-      for (const k of ['ttIncharge', 'hod']) {
+      for (const k of ['ttIncharge', 'ttIncharge2', 'hod']) {
         const v = signatures?.[k] || '';
         if (v && !isValidSignature(v)) {
           return res.status(400).json({ success: false, message: 'Signature must be a PNG or JPEG image under 500 KB' });
