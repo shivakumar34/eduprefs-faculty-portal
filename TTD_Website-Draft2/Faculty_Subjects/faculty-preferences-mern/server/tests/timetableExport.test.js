@@ -187,3 +187,16 @@ test('sign:false leaves the signature pictures out of the sheets', async () => {
   assert.ok(buildSheets(base)[0].signatures.hod);
   assert.deepEqual(buildSheets({ ...base, sign: false })[0].signatures, {});
 });
+
+test('individual timetable: one subject for several sections is written once ("DM IV SEM IT-2 / IT-3")', async () => {
+  const { buildSheets } = await import('../services/timetableLayout.js');
+  const meta = { academicYear: '2026-2027', semType: 'Odd', days: ['MON'], periods: [1, 2, 3, 4, 5, 6].map((n) => ({ n, label: 'p' + n })), classes: [] };
+  const f = { _id: 'f', fullName: 'Dr. A', phone: '1' };
+  const subject = { code: 'X1', name: 'Discrete Mathematics', abbr: 'DM' };
+  const mk = (section, title = 'DM') => ({ _id: section + title, blockId: section + title, day: 0, period: 1, kind: 'elective', title, subject, semKey: 'IV', section, faculty: [f] });
+  const text = (slots) => buildSheets({ type: 'faculty', meta, slots, faculty: [f], settings: { coordinators: [] }, id: 'f' })[0].rows[0].cells.find((c) => c.p === 1).text;
+  const same = text([mk('IT-3'), mk('IT-2')]);
+  assert.match(same, /^.*IV SEM IT-2 \/ IT-3$/);
+  assert.equal((same.match(/IV SEM/g) || []).length, 1);
+  assert.equal((text([mk('IT-2'), mk('IT-3', 'Other Subject')]).match(/IV SEM/g) || []).length, 2);
+});
