@@ -409,7 +409,7 @@ function roomSheet(meta, slots, room, settings = {}) {
   };
 }
 
-function buildSheetsRaw({ type, meta, slots, faculty = [], settings = {}, all, group, semKey, section, id, room, semAll, program }) {
+function buildSheetsRaw({ type, meta, slots, faculty = [], settings = {}, all, group, semKey, section, id, room, semAll, program, rooms }) {
   if (type === 'class') {
     const mtech = (k) => k.startsWith('M.Tech');
     const pick = meta.classes.filter((c) => (program === 'mtech' ? mtech(c.semKey) : program === 'be' ? !mtech(c.semKey) : true));
@@ -428,7 +428,7 @@ function buildSheetsRaw({ type, meta, slots, faculty = [], settings = {}, all, g
       : faculty.filter((f) => idOf(f) === String(id));
     return list.map((f) => facultySheet(meta, slots, f, settings));
   }
-  if (type === 'room') return (all ? meta.labRooms : [room]).map((r) => roomSheet(meta, slots, r, settings));
+  if (type === 'room') return (all ? (rooms ? meta.labRooms.filter((r) => rooms.includes(r)) : meta.labRooms) : [room]).map((r) => roomSheet(meta, slots, r, settings));
   return [];
 }
 

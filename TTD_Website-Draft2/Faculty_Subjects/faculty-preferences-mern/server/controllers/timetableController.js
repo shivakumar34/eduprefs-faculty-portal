@@ -1,5 +1,5 @@
 import { subjectAbbr } from '../services/subjectAbbr.js';
-import { hasAccess } from '../services/access.js';
+import { hasAccess, canViewTimetable, labScope } from '../services/access.js';
 import { workloadOf } from '../services/timetableLayout.js';
 import { findCourse, courseList, inferCourse } from '../services/timetableScheme.js';
 import { sameName } from '../services/timetableAccess.js';
@@ -94,7 +94,7 @@ const loadScope = async (sc) =>
 
 // @route GET /api/timetable/meta
 // Teachers (non-admin) only get their own timetable and the classes they are involved in.
-const isTeacher = (req) => !hasAccess(req.user, 'timetable');
+const isTeacher = (req) => !canViewTimetable(req.user); // download-only office accounts see everything, like the coordinator
 const teacherKeys = async (req, sc) => {
   const [slots, settings] = await Promise.all([loadScope(sc), loadSettings(sc)]);
   return myClassKeys(req.user, slots, settings, CLASSES[sc.semType]);
@@ -112,6 +112,8 @@ export const getMeta = async (req, res, next) => {
     const meta = buildMeta(q);
     meta.classRooms = Object.fromEntries((await loadSettings(scope(q))).classes.filter((c) => c.room).map((c) => [`${c.semKey}|${c.section}`, c.room]));
     if (isTeacher(req)) meta.classes = restrictClasses(meta.classes, await teacherKeys(req, scope(q)));
+    const ls = labScope(req.user); // a lab operator sees only the assigned labs
+    if (ls) { meta.labRooms = meta.labRooms.filter((r) => ls.includes(r)); meta.classes = []; }
     res.json({ success: true, data: meta });
   } catch (e) {
     next(e);
@@ -125,6 +127,8 @@ export const getSlots = async (req, res, next) => {
     const sc = scope(req.query);
     let slots = await loadScope(sc);
     if (isTeacher(req)) slots = visibleSlots(req.user, slots, await teacherKeys(req, sc));
+    const ls = labScope(req.user);
+    if (ls) slots = slots.filter((s) => ls.includes(s.room));
     res.json({ success: true, count: slots.length, data: slots });
   } catch (e) {
     next(e);
@@ -206,7 +210,7 @@ export const deleteBlock = async (req, res, next) => {
 // @route  GET /api/timetable/faculty/:id/availability
 export const facultyAvailability = async (req, res, next) => {
   try {
-    if (isTeacher(req) && String(req.user._id) !== req.params.id) return deny(res);
+    if ((isTeacher(req) && String(req.user._id) !== req.params.id) || labScope(req.user)) return deny(res);
     const sc = scope(req.query);
     const entries = (await TimetableSlot.find(sc).lean()).map(plain);
     const settings = await loadSettings(sc);
@@ -249,6 +253,7 @@ const orderedFaculty = async (select) => {
 // @route  GET /api/timetable/faculty
 export const listFaculty = async (req, res, next) => {
   try {
+    if (labScope(req.user)) return res.json({ success: true, data: [], custom: false });
     if (isTeacher(req)) {
       const me = (await orderedFaculty('fullName department phone email')).filter((u) => String(u._id) === String(req.user._id));
       return res.json({ success: true, data: me, custom: false });
@@ -400,6 +405,8 @@ export const getSettings = async (req, res, next) => {
   try {
     const sc = scope(req.query);
     const data = await loadSettings(sc);
+    const ls = labScope(req.user);
+    if (ls) { data.classes = []; data.labs = (data.labs || []).filter((l) => ls.includes(l.room)); }
     if (isTeacher(req)) {
       const keys = await teacherKeys(req, sc);
       data.classes = (data.classes || []).filter((c) => keys.has(`${c.semKey}|${c.section}`));
@@ -459,6 +466,11 @@ export const exportTimetable = async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'type must be class, faculty or room' });
     }
     const sc = scope(req.query);
+    const ls = labScope(req.user);
+    if (ls) {
+      if (type !== 'room') return deny(res);
+      if (req.query.all !== '1' && !ls.includes(req.query.room)) return deny(res);
+    }
     if (isTeacher(req)) {
       if (type === 'room' || req.query.all === '1' || req.query.group) return deny(res);
       if (type === 'faculty') req.query.id = String(req.user._id);
@@ -483,6 +495,7 @@ export const exportTimetable = async (req, res, next) => {
       room: req.query.room,
       semAll: req.query.semAll === '1',
       program: req.query.program,
+      rooms: ls || undefined, // an 'all labs' download of a lab operator holds only the assigned labs
       sign: req.query.sign !== '0', // sign=0 prints the timetable without the signature pictures
     };
     const fmt = ['pdf', 'docx'].includes(req.query.format) ? req.query.format : 'xlsx';

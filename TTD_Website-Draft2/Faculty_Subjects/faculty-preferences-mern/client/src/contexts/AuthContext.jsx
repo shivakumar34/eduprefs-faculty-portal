@@ -22,7 +22,7 @@ export const AuthProvider = ({ children }) => {
           if (!m) return;
           setUser((prev) => {
             if (!prev) return prev;
-            const next = { ...prev, role: m.role, access: m.access || [], responsibilities: m.responsibilities || [], fullName: m.fullName, designation: m.designation };
+            const next = { ...prev, role: m.role, access: m.access || [], labs: m.labs || [], responsibilities: m.responsibilities || [], fullName: m.fullName, designation: m.designation };
             localStorage.setItem('user', JSON.stringify(next));
             return next;
           });
@@ -108,6 +108,7 @@ export const AuthProvider = ({ children }) => {
     updateProfile,
     isAuthenticated: !!user,
     isAdmin: user?.role === 'admin',
+    isStaff: user?.role === 'staff', // office staff / lab operator: download-only account
     // may this person manage an area (timetable | allocations | users)? admin can manage all
     can: (area) => user?.role === 'admin' || (user?.access || []).includes(area),
   };

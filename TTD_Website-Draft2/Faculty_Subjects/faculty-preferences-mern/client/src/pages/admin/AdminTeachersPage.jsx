@@ -9,6 +9,7 @@ import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
 import { Badge } from '../../components/ui/badge';
+import StaffAccountsCard from '../../components/StaffAccountsCard';
 import { Users, Upload, UserPlus, Trash2, History, CheckCircle, ShieldAlert, KeyRound, Pencil, X } from 'lucide-react';
 
 // What a teacher can be allowed to manage besides their own faculty work (checked again on the server)
@@ -96,7 +97,7 @@ const AdminTeachersPage = () => {
         api.get('/preferences'),
         api.get('/allocations')
       ]);
-      setTeachers(teachersRes.data.data || []);
+      setTeachers((teachersRes.data.data || []).filter((u) => u.role !== 'staff')); // office accounts have their own card
       setPreferences(preferencesRes.data.data || []);
       setAllocations(allocsRes.data.data || []);
       setError('');
@@ -851,6 +852,7 @@ const AdminTeachersPage = () => {
           </div>
         </div>
       )}
+      {me?.role === 'admin' && <div className="px-4 pb-8"><StaffAccountsCard canManage={canGrant} /></div>}
     </DashboardLayout>
   );
 };

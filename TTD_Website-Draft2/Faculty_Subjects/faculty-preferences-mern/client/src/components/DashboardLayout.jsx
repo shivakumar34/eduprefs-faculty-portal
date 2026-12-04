@@ -44,15 +44,23 @@ const teacherLinks = [
   { href: '/profile', label: 'Profile', icon: User },
 ];
 
+const staffLinks = [
+  { href: '/timetable', label: 'Timetables', icon: CalendarDays, area: 'timetableView' },
+  { href: '/downloads', label: 'Allocation downloads', icon: ListOrdered, area: 'allocationsView' },
+  { href: '/profile', label: 'Profile', icon: User },
+];
+
 export function DashboardLayout({ children }) {
-  const { user, isAdmin, can, logout } = useAuth();
+  const { user, isAdmin, isStaff, can, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   // A teacher who was given areas keeps the faculty menu and gets the management pages of those areas added
   const extraLinks = adminLinks.filter((l) => l.area && can(l.area) && !teacherLinks.some((t) => t.href === l.href));
-  const navLinks = isAdmin
+  const navLinks = isStaff
+    ? staffLinks.filter((l) => !l.area || can(l.area))
+    : isAdmin
     ? adminLinks
     : [...teacherLinks.slice(0, -1), ...extraLinks.map((l) => ({ ...l, label: l.href === '/admin/subjects' ? 'Manage Subjects' : l.label })), teacherLinks[teacherLinks.length - 1]];
 
@@ -76,7 +84,7 @@ export function DashboardLayout({ children }) {
           <div>
             <h1 className="text-xl font-bold tracking-tight text-white mb-0.5">EduPrefs</h1>
             <p className="text-[10px] font-medium text-primary-foreground/70 uppercase tracking-widest">
-              {isAdmin ? 'Administration' : 'Faculty Portal'}
+              {isAdmin ? 'Administration' : isStaff ? 'Office Portal' : 'Faculty Portal'}
             </p>
           </div>
         </div>

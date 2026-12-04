@@ -15,6 +15,7 @@ import AdminPreferencesPage from './pages/admin/AdminPreferencesPage';
 import AdminPreferenceFormPage from './pages/admin/AdminPreferenceFormPage';
 import AdminAllocationPage from './pages/admin/AdminAllocationPage';
 import TimetablePage from './pages/TimetablePage';
+import OfficeDownloadsPage from './pages/OfficeDownloadsPage';
 
 function App() {
   return (
@@ -107,6 +108,15 @@ function App() {
             }
           />
           
+          <Route
+            path="/downloads"
+            element={
+              <ProtectedRoute access="allocationsView">
+                <OfficeDownloadsPage />
+              </ProtectedRoute>
+            }
+          />
+
           <Route
             path="/timetable"
             element={

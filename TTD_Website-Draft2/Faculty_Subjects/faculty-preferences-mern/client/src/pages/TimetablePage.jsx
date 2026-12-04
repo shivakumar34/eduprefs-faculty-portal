@@ -128,12 +128,15 @@ const yearOptions = (current) => {
 export default function TimetablePage() {
   const { user, can } = useAuth();
   const isAdmin = can('timetable'); // admin, or a teacher who was given the Timetable area
+  // Office staff with download-only access see every timetable (a lab operator only the assigned labs) but change nothing
+  const full = isAdmin || can('timetableView');
+  const labOnly = !isAdmin && user?.role === 'staff' && (user?.labs || []).length > 0;
 
   const [meta, setMeta] = useState(null);
   const [slots, setSlots] = useState([]);
   const [faculty, setFaculty] = useState([]);
   const [subjects, setSubjects] = useState([]);
-  const [view, setView] = useState(isAdmin ? 'class' : 'faculty'); // class | faculty | room (teachers start on their own)
+  const [view, setView] = useState(labOnly ? 'room' : full ? 'class' : 'faculty'); // class | faculty | room (teachers start on their own)
   const [semKey, setSemKey] = useState('');
   const [section, setSection] = useState('');
   const [facultyId, setFacultyId] = useState('');
@@ -201,8 +204,8 @@ export default function TimetablePage() {
   // The logged-in admin is usually not a teaching faculty. The picker then showed the first name while the grid
   // and downloads used the admin's own (empty) timetable, so select a real faculty from the list instead.
   useEffect(() => {
-    if (isAdmin && faculty.length && !faculty.some((f) => f._id === facultyId)) setFacultyId(faculty[0]._id);
-  }, [isAdmin, faculty, facultyId]);
+    if (full && faculty.length && !faculty.some((f) => f._id === facultyId)) setFacultyId(faculty[0]._id);
+  }, [full, faculty, facultyId]);
 
   useEffect(() => {
     if (view === 'faculty' && facultyId) {
@@ -278,14 +281,16 @@ export default function TimetablePage() {
           <p className="text-muted-foreground text-sm">
             {isAdmin
               ? 'Click a period to allot it. Anything already allotted shows up in the faculty and lab-room views automatically.'
+              : full
+              ? (labOnly ? 'Your labs: view and download the lab timetables.' : 'View and download any class, individual or lab timetable.')
               : 'Your timetable, and the classes you teach, take labs for, or are in-charge or mentor of (view only).'}
           </p>
         </div>
 
         <div className="flex flex-wrap gap-2 items-end">
-          {(isAdmin ? ['class', 'faculty', 'room'] : meta.classes.length ? ['faculty', 'class'] : ['faculty']).map((v) => (
+          {(labOnly ? ['room'] : full ? ['class', 'faculty', 'room'] : meta.classes.length ? ['faculty', 'class'] : ['faculty']).map((v) => (
             <Button key={v} variant={view === v ? 'default' : 'outline'} onClick={() => setView(v)}>
-              {v === 'class' ? (isAdmin ? 'Class timetable' : 'My classes') : v === 'faculty' ? (isAdmin ? 'Individual timetable' : 'My timetable') : 'Lab room timetable'}
+              {v === 'class' ? (full ? 'Class timetable' : 'My classes') : v === 'faculty' ? (full ? 'Individual timetable' : 'My timetable') : 'Lab room timetable'}
             </Button>
           ))}
 
@@ -299,7 +304,7 @@ export default function TimetablePage() {
               </select>
             </>
           )}
-          {view === 'faculty' && isAdmin && (
+          {view === 'faculty' && full && (
             <select className={selectCls + ' w-72'} value={facultyId} onChange={(e) => setFacultyId(e.target.value)}>
               {faculty.map((f) => <option key={f._id} value={f._id}>{f.fullName}{f.department ? ` (${f.department})` : ''}</option>)}
             </select>
@@ -331,7 +336,7 @@ export default function TimetablePage() {
           <Button variant="outline" size="sm" onClick={() => download(false, 'pdf')}>
             <Download className="w-4 h-4 mr-1" /> This one (PDF)
           </Button>
-          {!isAdmin ? null : view === 'faculty' ? (
+          {!full ? null : view === 'faculty' ? (
             <>
               <Button variant="outline" size="sm" onClick={() => download(true, 'xlsx', 'it')}>
                 <Download className="w-4 h-4 mr-1" /> All IT faculty (Excel)
