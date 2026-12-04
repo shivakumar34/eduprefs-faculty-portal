@@ -85,7 +85,7 @@ function drawExcel(wb, sh, ctx = {}) {
   const scale = Math.min(1, availW / sheetW);
 
   const heights = sh.tables.map((t) => tableHeights(t.rows, widths));
-  const sig = { left: decodeImage(sh.signatures?.ttIncharge), right: decodeImage(sh.signatures?.hod) };
+  const sig = { left: decodeImage(sh.signatures?.ttIncharge), left2: decodeImage(sh.signatures?.ttIncharge2), right: decodeImage(sh.signatures?.hod) };
   const titleH = sh.titles.map(() => 19);
   const fixed =
     titleH.reduce((a, b) => a + b, 0) +
@@ -94,7 +94,7 @@ function drawExcel(wb, sh, ctx = {}) {
     40 + // two header rows
     10 + // gap after grid
     sh.tables.reduce((a, t, ti) => a + (t.band ? 19 : 0) + 20 + heights[ti].reduce((x, y) => x + y, 0) + 8, 0) +
-    (sig.left || sig.right ? SIGN_BOX.h * 0.75 + 4 : 10) + // signature row
+    (sig.left || sig.left2 || sig.right ? SIGN_BOX.h * 0.75 + 4 : 10) + // signature row
     34 + // label rows
     (sh.details || []).length * 19;
   // a day whose lab batches differ in length takes two (shorter) lines
@@ -266,7 +266,7 @@ function drawExcel(wb, sh, ctx = {}) {
   // ---- signatures: Time Table in-charge on the left, HOD on the right ----
   const signRow = r;
   const labelRow = r + 1;
-  ws.getRow(signRow).height = sig.left || sig.right ? SIGN_BOX.h * 0.75 + 4 : 10;
+  ws.getRow(signRow).height = sig.left || sig.left2 || sig.right ? SIGN_BOX.h * 0.75 + 4 : 10;
   ws.getRow(labelRow).height = 34;
   ws.mergeCells(labelRow, 1, labelRow, 3);
   ws.getCell(labelRow, 1).value = sh.footerLeft || 'Time table Incharges';
@@ -275,13 +275,16 @@ function drawExcel(wb, sh, ctx = {}) {
   ws.getCell(labelRow, 6).value = sh.footer;
   style(ws.getCell(labelRow, 6), { bold: true, align: 'right' });
 
-  const place = (img, colIndex) => {
+  const place = (img, colIndex, maxW = SIGN_BOX.w) => {
     if (!img) return;
-    const size = fitInside(img, SIGN_BOX.w, SIGN_BOX.h);
+    const size = fitInside(img, maxW, SIGN_BOX.h);
     const id = wb.addImage({ buffer: img.buffer, extension: img.ext });
     ws.addImage(id, { tl: { col: colIndex, row: signRow - 1 + 0.05 }, ext: size });
   };
-  place(sig.left, 0.1);
+  // two Time Table members share the left side, side by side
+  const two = sig.left && sig.left2;
+  place(sig.left || sig.left2, 0.1, two ? 140 : SIGN_BOX.w);
+  if (two) place(sig.left2, 1.85, 140);
   place(sig.right, 6.0);
   return labelRow + 2;
 }
@@ -353,8 +356,9 @@ function pdfPage(doc, sh, ctx = {}) {
   };
 
   const sigL = decodeImage(sh.signatures?.ttIncharge);
+  const sigL2 = decodeImage(sh.signatures?.ttIncharge2);
   const sigR = decodeImage(sh.signatures?.hod);
-  const SIGN_H = sigL || sigR ? 46 : 12;
+  const SIGN_H = sigL || sigL2 || sigR ? 46 : 12;
 
   const natural = (k) => {
     const tables = sh.tables.reduce(
@@ -473,7 +477,9 @@ function pdfPage(doc, sh, ctx = {}) {
 
   // signatures: Time Table in-charge left, HOD right
   const sy = y + 2;
-  if (sigL) doc.image(sigL.buffer, xOf(1) + 4, sy, { fit: [150, SIGN_H * k] });
+  const lefts = [sigL, sigL2].filter(Boolean);
+  const leftW = lefts.length > 1 ? (wOf(1, 3) - 12) / 2 : 150;
+  lefts.forEach((img, i) => doc.image(img.buffer, xOf(1) + 4 + i * (leftW + 4), sy, { fit: [Math.min(150, leftW), SIGN_H * k] }));
   if (sigR) doc.image(sigR.buffer, xOf(6) + wOf(6, 3) - 154, sy, { fit: [150, SIGN_H * k], align: 'right' });
   doc.fillColor('#000').font(F.b).fontSize(10.5 * k);
   doc.text(sh.footerLeft || 'Time table Incharges', xOf(1) + 4, sy + SIGN_H * k + 4, { width: wOf(1, 3), align: 'left' });

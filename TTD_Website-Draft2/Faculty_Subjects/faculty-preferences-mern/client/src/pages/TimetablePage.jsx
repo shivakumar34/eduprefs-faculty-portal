@@ -231,7 +231,7 @@ export default function TimetablePage() {
   const download = async (all, format = 'xlsx', group, extra = {}) => {
     const q = { type: view, format, ...params, ...extra };
     if (all) q.all = 1;
-    if (view === 'class' && !withSign) q.sign = 0;
+    if ((view === 'class' || view === 'room') && !withSign) q.sign = 0;
     if (group) q.group = group;
     else if (view === 'class') Object.assign(q, { semKey, section });
     if (extra.semAll) delete q.all;
@@ -312,7 +312,7 @@ export default function TimetablePage() {
         </div>
 
         <div className="flex gap-2 flex-wrap items-center">
-          {view === 'class' && (
+          {(view === 'class' || view === 'room') && (
             <label className="flex items-center gap-1.5 text-sm border rounded-md px-2.5 py-1.5 cursor-pointer select-none">
               <input
                 type="checkbox"
@@ -1433,6 +1433,7 @@ function FacultyOrderCard({ faculty, onSaved }) {
 // Time Table in-charge on the left, Head of Department on the right.
 const SIGN_SLOTS = [
   { key: 'ttIncharge', label: 'Time Table coordinator signature (bottom left)' },
+  { key: 'ttIncharge2', label: 'Second Time Table member signature (bottom left, beside the first)' },
   { key: 'hod', label: 'Head of Department signature (bottom right)' },
 ];
 

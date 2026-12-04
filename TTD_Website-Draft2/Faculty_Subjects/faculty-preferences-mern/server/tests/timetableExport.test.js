@@ -223,3 +223,12 @@ test('lab timetables: every lab grid has the same day-row height', async () => {
   assert.equal(sheets.length, 2);
   assert.ok(sheets.every((s) => s.fixedDay === LAB_DAY_H));
 });
+
+test('second Time Table member signature is carried on the sheets and dropped with sign:false', async () => {
+  const { buildSheets } = await import('../services/timetableLayout.js');
+  const meta = { academicYear: '2026-2027', semType: 'Even', days: ['MON'], lunchAfterPeriod: 3, periods: [1, 2, 3, 4, 5, 6].map((n) => ({ n, label: 'p' + n })), classes: [], labRooms: ['L'] };
+  const settings = { coordinators: [], signatures: { ttIncharge: 'a', ttIncharge2: 'b', hod: 'c' } };
+  const base = { type: 'room', meta, slots: [], faculty: [], settings, room: 'L' };
+  assert.equal(buildSheets(base)[0].signatures.ttIncharge2, 'b');
+  assert.deepEqual(buildSheets({ ...base, sign: false })[0].signatures, {});
+});

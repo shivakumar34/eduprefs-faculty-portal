@@ -145,8 +145,16 @@ function buildSection(sh) {
 
   // ---- signatures: Time Table in-charge left, HOD right ----
   const sigL = decodeImage(sh.signatures?.ttIncharge);
+  const sigL2 = decodeImage(sh.signatures?.ttIncharge2);
   const sigR = decodeImage(sh.signatures?.hod);
   const pic = (img, align) => {
+    if (Array.isArray(img)) {
+      const list = img.filter(Boolean);
+      if (list.length > 1) {
+        return new Paragraph({ alignment: align, spacing: { before: 300 }, children: list.map((im) => { const size = fitInside(im, 110, 58); return new ImageRun({ type: im.ext === 'png' ? 'png' : 'jpg', data: im.buffer, transformation: { width: Math.round(size.width), height: Math.round(size.height) } }); }).flatMap((r, i) => (i ? [run('   '), r] : [r])) });
+      }
+      img = list[0];
+    }
     if (!img) return new Paragraph({ spacing: { before: 400 }, children: [] });
     const size = fitInside(img, 160, 58);
     return new Paragraph({ alignment: align, spacing: { before: 300 }, children: [new ImageRun({ type: img.ext === 'png' ? 'png' : 'jpg', data: img.buffer, transformation: { width: Math.round(size.width), height: Math.round(size.height) } })] });
@@ -162,7 +170,7 @@ function buildSection(sh) {
     width: { size: total, type: WidthType.DXA },
     columnWidths: [half, total - half],
     borders: { ...NO_BORDERS, insideHorizontal: NONE, insideVertical: NONE },
-    rows: [new TableRow({ cantSplit: true, children: [sigCell(sigL, sh.footerLeft || 'Time table Incharges', AlignmentType.LEFT), sigCell(sigR, sh.footer, AlignmentType.RIGHT)] })],
+    rows: [new TableRow({ cantSplit: true, children: [sigCell([sigL, sigL2], sh.footerLeft || 'Time table Incharges', AlignmentType.LEFT), sigCell(sigR, sh.footer, AlignmentType.RIGHT)] })],
   }));
 
   return {

@@ -10,7 +10,7 @@ const settingsSchema = new mongoose.Schema(
     semType: { type: String, enum: ['Odd', 'Even'], required: true },
     wef: { type: String, default: '' },
     // Signature pictures (png/jpeg data URLs) printed at the bottom of every timetable
-    signatures: { ttIncharge: { type: String, default: '' }, hod: { type: String, default: '' } },
+    signatures: { ttIncharge: { type: String, default: '' }, ttIncharge2: { type: String, default: '' }, hod: { type: String, default: '' } },
     // Hours added by hand for the individual timetables: project hours and admin / other load per faculty
     workload: [{ faculty: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, projects: Number, others: Number }],
     labs: [{ room: String, incharge: person, staff: person }], // staff.role = Lab Programmer / Computer Operator ...
