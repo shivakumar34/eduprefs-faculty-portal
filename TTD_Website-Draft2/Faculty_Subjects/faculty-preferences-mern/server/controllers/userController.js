@@ -180,7 +180,10 @@ export const updateUser = async (req, res, next) => {
     if (req.user.role === 'admin') {
       set.role = target?.role === 'staff' ? 'staff' : role; // an office account never turns into faculty by an edit
       if (labs !== undefined) set.labs = cleanLabs(labs);
-      if (access !== undefined) set.access = cleanAccess(access);
+      if (access !== undefined) {
+        set.access = cleanAccess(access);
+        if (target?.role === 'staff') set.access = set.access.filter((a) => a === 'timetableView' || a === 'allocationsView'); // office accounts stay download-only
+      }
       if (responsibilities !== undefined) set.responsibilities = cleanResponsibilities(responsibilities);
     } else if (role !== undefined || access !== undefined || responsibilities !== undefined || labs !== undefined) {
       return res.status(403).json({ success: false, message: 'Only an admin can change roles and access' });
