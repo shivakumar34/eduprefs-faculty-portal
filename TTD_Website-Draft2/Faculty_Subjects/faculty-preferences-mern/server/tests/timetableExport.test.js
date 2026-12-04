@@ -181,7 +181,7 @@ test('an explicit LIBRARY period of a batch is used as it is (not added twice)',
 
 test('sign:false leaves the signature pictures out of the sheets', async () => {
   const { buildSheets } = await import('../services/timetableLayout.js');
-  const meta = { classes: [{ semKey: 'III', sections: ['IT-1'] }], labRooms: [], workingDays: 6 };
+  const meta = { academicYear: '2026-2027', semType: 'Odd', days: ['MON'], periods: [1, 2, 3, 4, 5, 6].map((n) => ({ n, label: 'p' + n })), classes: [] };
   const settings = { coordinators: [], signatures: { ttIncharge: 'data:image/png;base64,AAAA', hod: 'data:image/png;base64,BBBB' } };
   const base = { type: 'class', meta, slots: [], faculty: [], settings, semKey: 'III', section: 'IT-1' };
   assert.ok(buildSheets(base)[0].signatures.hod);
