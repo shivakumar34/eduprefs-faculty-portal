@@ -16,12 +16,14 @@ import { Users, Upload, UserPlus, Trash2, History, CheckCircle, ShieldAlert, Key
 const ACCESS_AREAS = [
   ['timetable', 'Timetable', 'Allot periods, settings, signatures, schemes, import and download all timetables'],
   ['allocations', 'Subject allocation', 'Subjects, preference forms, submissions and allocating subjects to faculty'],
+  ['timetableClassLab', 'Website in-charge', 'View and download all class and lab timetables, and their own timetable (no editing)'],
   ['users', 'Teachers', 'Add, edit, reset passwords and delete teachers'],
 ];
 const ACCESS_PRESETS = [
   { label: 'HOD (everything)', access: ['timetable', 'allocations', 'users'], role: 'HOD' },
   { label: 'Timetable coordinator', access: ['timetable'], role: 'Timetable Coordinator' },
   { label: 'Subject allocation in-charge', access: ['allocations'], role: 'Subject Allocation In-charge' },
+  { label: 'Website in-charge', access: ['timetableClassLab'], role: 'Website In-charge' },
   { label: 'Faculty only (no extra access)', access: [], role: '' },
 ];
 

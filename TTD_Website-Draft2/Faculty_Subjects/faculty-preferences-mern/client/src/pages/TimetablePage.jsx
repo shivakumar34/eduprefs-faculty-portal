@@ -130,13 +130,14 @@ export default function TimetablePage() {
   const isAdmin = can('timetable'); // admin, or a teacher who was given the Timetable area
   // Office staff with download-only access see every timetable (a lab operator only the assigned labs) but change nothing
   const full = isAdmin || can('timetableView');
+  const classLab = !full && can('timetableClassLab'); // website in-charge: all class and lab timetables + their own
   const labOnly = !isAdmin && user?.role === 'staff' && (user?.labs || []).length > 0;
 
   const [meta, setMeta] = useState(null);
   const [slots, setSlots] = useState([]);
   const [faculty, setFaculty] = useState([]);
   const [subjects, setSubjects] = useState([]);
-  const [view, setView] = useState(labOnly ? 'room' : full ? 'class' : 'faculty'); // class | faculty | room (teachers start on their own)
+  const [view, setView] = useState(labOnly ? 'room' : full || classLab ? 'class' : 'faculty'); // class | faculty | room (teachers start on their own)
   const [semKey, setSemKey] = useState('');
   const [section, setSection] = useState('');
   const [facultyId, setFacultyId] = useState('');
@@ -281,6 +282,8 @@ export default function TimetablePage() {
           <p className="text-muted-foreground text-sm">
             {isAdmin
               ? 'Click a period to allot it. Anything already allotted shows up in the faculty and lab-room views automatically.'
+              : classLab
+              ? 'View and download every class and lab timetable, and your own timetable.'
               : full
               ? (labOnly ? 'Your labs: view and download the lab timetables.' : 'View and download any class, individual or lab timetable.')
               : 'Your timetable, and the classes you teach, take labs for, or are in-charge or mentor of (view only).'}
@@ -288,9 +291,9 @@ export default function TimetablePage() {
         </div>
 
         <div className="flex flex-wrap gap-2 items-end">
-          {(labOnly ? ['room'] : full ? ['class', 'faculty', 'room'] : meta.classes.length ? ['faculty', 'class'] : ['faculty']).map((v) => (
+          {(labOnly ? ['room'] : full ? ['class', 'faculty', 'room'] : classLab ? ['class', 'room', 'faculty'] : meta.classes.length ? ['faculty', 'class'] : ['faculty']).map((v) => (
             <Button key={v} variant={view === v ? 'default' : 'outline'} onClick={() => setView(v)}>
-              {v === 'class' ? (full ? 'Class timetable' : 'My classes') : v === 'faculty' ? (full ? 'Individual timetable' : 'My timetable') : 'Lab room timetable'}
+              {v === 'class' ? (full || classLab ? 'Class timetable' : 'My classes') : v === 'faculty' ? (full ? 'Individual timetable' : 'My timetable') : 'Lab room timetable'}
             </Button>
           ))}
 
@@ -336,7 +339,7 @@ export default function TimetablePage() {
           <Button variant="outline" size="sm" onClick={() => download(false, 'pdf')}>
             <Download className="w-4 h-4 mr-1" /> This one (PDF)
           </Button>
-          {!full ? null : view === 'faculty' ? (
+          {!full && !(classLab && view !== 'faculty') ? null : view === 'faculty' ? (
             <>
               <Button variant="outline" size="sm" onClick={() => download(true, 'xlsx', 'it')}>
                 <Download className="w-4 h-4 mr-1" /> All IT faculty (Excel)

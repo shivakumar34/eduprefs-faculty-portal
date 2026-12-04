@@ -94,6 +94,7 @@ const loadScope = async (sc) =>
 
 // @route GET /api/timetable/meta
 // Teachers (non-admin) only get their own timetable and the classes they are involved in.
+const classLabAccess = (req) => hasAccess(req.user, 'timetableClassLab'); // every class and lab timetable, but individual ones only their own
 const isTeacher = (req) => !canViewTimetable(req.user); // download-only office accounts see everything, like the coordinator
 const teacherKeys = async (req, sc) => {
   const [slots, settings] = await Promise.all([loadScope(sc), loadSettings(sc)]);
@@ -111,7 +112,7 @@ export const getMeta = async (req, res, next) => {
     }
     const meta = buildMeta(q);
     meta.classRooms = Object.fromEntries((await loadSettings(scope(q))).classes.filter((c) => c.room).map((c) => [`${c.semKey}|${c.section}`, c.room]));
-    if (isTeacher(req)) meta.classes = restrictClasses(meta.classes, await teacherKeys(req, scope(q)));
+    if (isTeacher(req) && !classLabAccess(req)) meta.classes = restrictClasses(meta.classes, await teacherKeys(req, scope(q)));
     const ls = labScope(req.user); // a lab operator sees only the assigned labs
     if (ls) { meta.labRooms = meta.labRooms.filter((r) => ls.includes(r)); meta.classes = []; }
     res.json({ success: true, data: meta });
@@ -126,7 +127,7 @@ export const getSlots = async (req, res, next) => {
   try {
     const sc = scope(req.query);
     let slots = await loadScope(sc);
-    if (isTeacher(req)) slots = visibleSlots(req.user, slots, await teacherKeys(req, sc));
+    if (isTeacher(req) && !classLabAccess(req)) slots = visibleSlots(req.user, slots, await teacherKeys(req, sc));
     const ls = labScope(req.user);
     if (ls) slots = slots.filter((s) => ls.includes(s.room));
     res.json({ success: true, count: slots.length, data: slots });
@@ -407,7 +408,7 @@ export const getSettings = async (req, res, next) => {
     const data = await loadSettings(sc);
     const ls = labScope(req.user);
     if (ls) { data.classes = []; data.labs = (data.labs || []).filter((l) => ls.includes(l.room)); }
-    if (isTeacher(req)) {
+    if (isTeacher(req) && !classLabAccess(req)) {
       const keys = await teacherKeys(req, sc);
       data.classes = (data.classes || []).filter((c) => keys.has(`${c.semKey}|${c.section}`));
     }
@@ -472,9 +473,13 @@ export const exportTimetable = async (req, res, next) => {
       if (req.query.all !== '1' && !ls.includes(req.query.room)) return deny(res);
     }
     if (isTeacher(req)) {
-      if (type === 'room' || req.query.all === '1' || req.query.group) return deny(res);
-      if (type === 'faculty') req.query.id = String(req.user._id);
-      else if (!(await teacherKeys(req, sc)).has(`${req.query.semKey}|${req.query.section}`)) return deny(res);
+      if (type === 'faculty') {
+        if (req.query.all === '1' || req.query.group) return deny(res);
+        req.query.id = String(req.user._id);
+      } else if (!classLabAccess(req)) {
+        if (type === 'room' || req.query.all === '1' || req.query.group) return deny(res);
+        if (!(await teacherKeys(req, sc)).has(`${req.query.semKey}|${req.query.section}`)) return deny(res);
+      }
     }
     const [slots, faculty, settings] = await Promise.all([
       loadScope(sc),
