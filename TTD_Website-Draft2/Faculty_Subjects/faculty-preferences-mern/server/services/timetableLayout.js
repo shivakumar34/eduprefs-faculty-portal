@@ -417,8 +417,8 @@ export function buildSheets(opts) {
   const sheets = buildSheetsRaw(opts);
   const signatures = (opts.settings && opts.settings.signatures) || {};
   sheets.forEach((sh) => {
-    // individual timetables keep the two labels but carry no signature pictures
-    sh.signatures = opts.type === 'faculty' ? {} : signatures;
+    // individual timetables keep the two labels but carry no signature pictures; sign === false leaves them out everywhere
+    sh.signatures = opts.type === 'faculty' || opts.sign === false ? {} : signatures;
   });
   return sheets;
 }
