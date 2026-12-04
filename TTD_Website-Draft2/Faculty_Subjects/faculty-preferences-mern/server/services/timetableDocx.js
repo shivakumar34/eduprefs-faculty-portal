@@ -107,7 +107,7 @@ function buildSection(sh) {
       rows.push(new TableRow({ children: [cell(t.band, 0, 8, { bold: true, fill: HEAD, size: 10 })] }));
     }
     let c0 = 0;
-    rows.push(new TableRow({ tableHeader: true, children: t.head.map(([text, span]) => { const c = cell(text, c0, span, { bold: true, fill: 'D9E1F2', size: 10 }); c0 += span; return c; }) }));
+    rows.push(new TableRow({ tableHeader: true, children: t.head.map(([text, span, down]) => { const c = cell(text, c0, span, { bold: true, fill: 'D9E1F2', size: 10, rowSpan: down ? 2 : undefined }); c0 += span; return c; }) }));
     for (const row of t.rows) {
       let x = 0;
       const cells = [];

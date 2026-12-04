@@ -281,16 +281,17 @@ function facultySheet(meta, slots, f, settings) {
     rows: gridRows(meta, mine, (s) => `${courseAbbrOf(s)}${s.semKey ? ' ' + s.semKey + ' SEM ' + (s.section || '') : ''}${batchSuffix(s)}`),
     tables: [
       {
-        head: [['WORK LOAD', 1], ['Theory:', 1], ['Practical:', 1], ['Projects:', 1], ['', 1], ['Mentor:', 1], ['Others:', 1], ['Total:', 1]],
+        // the WORK LOAD heading and the blank column are merged down over the value row; values are centred
+        head: [['WORK LOAD', 1, true], ['Theory:', 1], ['Practical:', 1], ['Projects:', 1], ['', 1, true], ['Mentor:', 1], ['Others:', 1], ['Total:', 1]],
         rows: [[
-          { text: '', span: 1 },
-          { text: String(w.theory), span: 1 },
-          { text: String(w.practical), span: 1 },
-          { text: String(w.projects), span: 1 },
-          { text: '', span: 1 },
-          { text: String(w.mentor), span: 1 },
-          { text: String(w.others), span: 1 },
-          { text: String(w.total), span: 1, bold: true },
+          { text: '', span: 1, skip: true },
+          { text: String(w.theory), span: 1, align: 'center' },
+          { text: String(w.practical), span: 1, align: 'center' },
+          { text: String(w.projects), span: 1, align: 'center' },
+          { text: '', span: 1, skip: true },
+          { text: String(w.mentor), span: 1, align: 'center' },
+          { text: String(w.others), span: 1, align: 'center' },
+          { text: String(w.total), span: 1, bold: true, align: 'center' },
         ]],
         center: true,
       },

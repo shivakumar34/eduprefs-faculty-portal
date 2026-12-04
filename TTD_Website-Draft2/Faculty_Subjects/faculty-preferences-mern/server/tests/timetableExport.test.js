@@ -187,3 +187,18 @@ test('sign:false leaves the signature pictures out of the sheets', async () => {
   assert.ok(buildSheets(base)[0].signatures.hod);
   assert.deepEqual(buildSheets({ ...base, sign: false })[0].signatures, {});
 });
+
+test('individual timetable workload: values centred, WORK LOAD heading merged down', async () => {
+  const { buildSheets } = await import('../services/timetableLayout.js');
+  const meta = { academicYear: '2026-2027', semType: 'Odd', days: ['MON'], periods: [1, 2, 3, 4, 5, 6].map((n) => ({ n, label: 'p' + n })), classes: [] };
+  const f = { _id: 'f', fullName: 'Dr. A', phone: '1' };
+  const sh = buildSheets({ type: 'faculty', meta, slots: [], faculty: [f], settings: { coordinators: [] }, id: 'f' })[0];
+  const t = sh.tables[0];
+  assert.equal(t.head[0][2], true);
+  assert.ok(t.rows[0][0].skip);
+  assert.ok(t.rows[0].filter((c) => !c.skip).every((c) => c.align === 'center'));
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(await buildTimetableWorkbook({ type: 'faculty', meta, slots: [], faculty: [f], settings: { coordinators: [] }, id: 'f' }));
+  const down = Object.values(wb.worksheets[0]._merges).map((m) => m.model).filter((m) => m.left === 1 && m.right === 1 && m.bottom - m.top === 1);
+  assert.ok(down.length >= 1);
+});
