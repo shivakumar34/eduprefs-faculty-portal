@@ -282,6 +282,9 @@ function facultyCellText(blocks) {
     .join(' / ');
 }
 
+const deptName = (f) => String(f.department || '').trim() || 'Department not set';
+const deptOf = (f) => deptName(f).toLowerCase();
+
 function facultySheet(meta, slots, f, settings) {
   const mine = slots.filter((s) => (s.faculty || []).some((x) => idOf(x) === idOf(f)));
   const w = workloadOf(slots, f, settings);
@@ -293,7 +296,7 @@ function facultySheet(meta, slots, f, settings) {
       'Department of Information Technology',
       `BE ${meta.semType.toUpperCase()} Semester, AY: ${meta.academicYear}`,
     ],
-    infoLine: [`Name: ${clean(f.fullName)}`, f.phone ? `Ph: ${f.phone}` : '', ''],
+    infoLine: [`Name: ${clean(f.fullName)}`, f.phone ? `Ph: ${f.phone}` : '', f.group === 'other' && f.department ? `Dept: ${String(f.department).trim()}` : ''],
     ...common(meta),
     rows: gridRows(meta, mine, (s) => `${courseAbbrOf(s)}${s.semKey ? ' ' + s.semKey + ' SEM ' + (s.section || '') : ''}${batchSuffix(s)}`, { joinBlocks: facultyCellText }),
     tables: [
@@ -409,7 +412,7 @@ function roomSheet(meta, slots, room, settings = {}) {
   };
 }
 
-function buildSheetsRaw({ type, meta, slots, faculty = [], settings = {}, all, group, semKey, section, id, room, semAll, program, rooms }) {
+function buildSheetsRaw({ type, meta, slots, faculty = [], settings = {}, all, group, dept, semKey, section, id, room, semAll, program, rooms }) {
   if (type === 'class') {
     const mtech = (k) => k.startsWith('M.Tech');
     const pick = meta.classes.filter((c) => (program === 'mtech' ? mtech(c.semKey) : program === 'be' ? !mtech(c.semKey) : true));
@@ -423,9 +426,14 @@ function buildSheetsRaw({ type, meta, slots, faculty = [], settings = {}, all, g
   if (type === 'faculty') {
     const busy = new Set(slots.flatMap((s) => (s.faculty || []).map(idOf)));
     // `faculty` arrives already in timetable order; filtering keeps that order.
-    const list = all
+    let list = all
       ? faculty.filter((f) => busy.has(idOf(f)) && (!group || (f.group || 'it') === group))
       : faculty.filter((f) => idOf(f) === String(id));
+    if (all && group === 'other') {
+      // service departments: one department, or every department one after the other (alphabetical, timetable order inside)
+      if (dept && dept !== 'all') list = list.filter((f) => deptOf(f) === dept.trim().toLowerCase());
+      else list = list.map((f, i) => [f, i]).sort((a, b) => deptName(a[0]).localeCompare(deptName(b[0])) || a[1] - b[1]).map((x) => x[0]);
+    }
     return list.map((f) => facultySheet(meta, slots, f, settings));
   }
   if (type === 'room') return (all ? (rooms ? meta.labRooms.filter((r) => rooms.includes(r)) : meta.labRooms) : [room]).map((r) => roomSheet(meta, slots, r, settings));

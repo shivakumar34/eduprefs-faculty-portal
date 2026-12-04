@@ -141,6 +141,8 @@ export default function TimetablePage() {
   const [semKey, setSemKey] = useState('');
   const [section, setSection] = useState('');
   const [facultyId, setFacultyId] = useState('');
+  const [dept, setDept] = useState('all'); // service department for the department-wise individual timetables
+  const serviceDepts = [...new Set(faculty.filter((f) => f.group === 'other').map((f) => String(f.department || '').trim() || 'Department not set'))].sort();
   const [room, setRoom] = useState('');
   const [withSign, setWithSign] = useState(() => {
     try { return localStorage.getItem('tt-with-sign') !== '0'; } catch { return true; }
@@ -347,11 +349,15 @@ export default function TimetablePage() {
               <Button variant="outline" size="sm" onClick={() => download(true, 'pdf', 'it')}>
                 <Download className="w-4 h-4 mr-1" /> All IT faculty (PDF)
               </Button>
-              <Button variant="outline" size="sm" onClick={() => download(true, 'xlsx', 'other')}>
-                <Download className="w-4 h-4 mr-1" /> Other-dept faculty (Excel)
+              <select className={selectCls + ' w-56'} value={dept} onChange={(e) => setDept(e.target.value)} title="Service department">
+                <option value="all">All service departments (dept-wise)</option>
+                {serviceDepts.map((d) => <option key={d} value={d}>{d}</option>)}
+              </select>
+              <Button variant="outline" size="sm" onClick={() => download(true, 'xlsx', 'other', { dept })}>
+                <Download className="w-4 h-4 mr-1" /> Service dept faculty (Excel)
               </Button>
-              <Button variant="outline" size="sm" onClick={() => download(true, 'pdf', 'other')}>
-                <Download className="w-4 h-4 mr-1" /> Other-dept faculty (PDF)
+              <Button variant="outline" size="sm" onClick={() => download(true, 'pdf', 'other', { dept })}>
+                <Download className="w-4 h-4 mr-1" /> Service dept faculty (PDF)
               </Button>
             </>
           ) : (

@@ -240,3 +240,16 @@ test('an all-labs sheet set can be limited to the labs of a lab operator', async
   assert.equal(buildSheets(o).length, 3);
   assert.equal(buildSheets({ ...o, rooms: ['B'] }).length, 1);
 });
+
+test('service department individual timetables: filtered and ordered by department', async () => {
+  const { buildSheets } = await import('../services/timetableLayout.js');
+  const { timetableFileBase } = await import('../services/timetableFileName.js');
+  const meta = { academicYear: '2026-2027', semType: 'Odd', days: ['MON'], periods: [1, 2, 3, 4, 5, 6].map((n) => ({ n, label: 'p' + n })), classes: [] };
+  const F = (id, fullName, department, group = 'other') => ({ _id: id, fullName, department, group });
+  const faculty = [F('1', 'Zed', 'Mathematics'), F('2', 'Amy', 'English'), F('3', 'Bob', 'Mathematics'), F('4', 'Own', 'IT', 'it')];
+  const slots = faculty.map((f, i) => ({ _id: 's' + i, blockId: 'b' + i, day: 0, period: i + 1, kind: 'theory', title: 'X', semKey: 'III', section: 'IT-1', faculty: [f] }));
+  const names = (o) => buildSheets({ type: 'faculty', meta, slots, faculty, settings: { coordinators: [] }, all: true, group: 'other', ...o }).map((s) => s.name);
+  assert.deepEqual(names({}), ['Amy', 'Zed', 'Bob']); // English, then Mathematics in timetable order
+  assert.deepEqual(names({ dept: 'mathematics' }), ['Zed', 'Bob']);
+  assert.equal(timetableFileBase({ type: 'faculty', all: true, group: 'other', dept: 'Mathematics' }), 'Mathematics Dept Faculty Individual TT');
+});
