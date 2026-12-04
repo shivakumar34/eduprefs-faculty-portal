@@ -281,10 +281,16 @@ function drawExcel(wb, sh, ctx = {}) {
     const id = wb.addImage({ buffer: img.buffer, extension: img.ext });
     ws.addImage(id, { tl: { col: colIndex, row: signRow - 1 + 0.05 }, ext: size });
   };
-  // two Time Table members share the left side, side by side
-  const two = sig.left && sig.left2;
-  place(sig.left || sig.left2, 0.1, two ? 140 : SIGN_BOX.w);
-  if (two) place(sig.left2, 1.85, 140);
+  // two Time Table members share the left side, side by side: the second starts right after the first picture
+  const lefts = [sig.left, sig.left2].filter(Boolean);
+  const colPx = (i) => (ws.getColumn(i).width || 8.43) * 7 + 5;
+  const colAtPx = (px) => { let c = 0; let left = px; while (left > colPx(c + 1) && c < 7) { left -= colPx(c + 1); c += 1; } return c + left / colPx(c + 1); };
+  const leftBox = lefts.length > 1 ? 140 : SIGN_BOX.w;
+  let x = 8;
+  lefts.forEach((img) => {
+    place(img, colAtPx(x), leftBox);
+    x += fitInside(img, leftBox, SIGN_BOX.h).width + 16;
+  });
   place(sig.right, 6.0);
   return labelRow + 2;
 }
@@ -478,8 +484,13 @@ function pdfPage(doc, sh, ctx = {}) {
   // signatures: Time Table in-charge left, HOD right
   const sy = y + 2;
   const lefts = [sigL, sigL2].filter(Boolean);
-  const leftW = lefts.length > 1 ? (wOf(1, 3) - 12) / 2 : 150;
-  lefts.forEach((img, i) => doc.image(img.buffer, xOf(1) + 4 + i * (leftW + 4), sy, { fit: [Math.min(150, leftW), SIGN_H * k] }));
+  const leftBox = lefts.length > 1 ? Math.min(150, (wOf(1, 3) - 16) / 2) : 150;
+  let lx = xOf(1) + 4;
+  lefts.forEach((img) => {
+    const size = fitInside(img, leftBox, SIGN_H * k); // drawn at its own size, the second right after the first
+    doc.image(img.buffer, lx, sy, { width: size.width, height: size.height });
+    lx += size.width + 14;
+  });
   if (sigR) doc.image(sigR.buffer, xOf(6) + wOf(6, 3) - 154, sy, { fit: [150, SIGN_H * k], align: 'right' });
   doc.fillColor('#000').font(F.b).fontSize(10.5 * k);
   doc.text(sh.footerLeft || 'Time table Incharges', xOf(1) + 4, sy + SIGN_H * k + 4, { width: wOf(1, 3), align: 'left' });
