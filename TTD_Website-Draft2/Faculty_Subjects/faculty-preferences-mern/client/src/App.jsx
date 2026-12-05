@@ -15,6 +15,7 @@ import AdminPreferencesPage from './pages/admin/AdminPreferencesPage';
 import AdminPreferenceFormPage from './pages/admin/AdminPreferenceFormPage';
 import AdminAllocationPage from './pages/admin/AdminAllocationPage';
 import TimetablePage from './pages/TimetablePage';
+import WorkloadPage from './pages/WorkloadPage';
 import OfficeDownloadsPage from './pages/OfficeDownloadsPage';
 
 function App() {
@@ -122,6 +123,15 @@ function App() {
             element={
               <ProtectedRoute>
                 <TimetablePage />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/workload"
+            element={
+              <ProtectedRoute access={['timetable', 'timetableView']}>
+                <WorkloadPage />
               </ProtectedRoute>
             }
           />

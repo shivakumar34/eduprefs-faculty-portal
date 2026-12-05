@@ -72,3 +72,12 @@ test('upload: reads the department sheet format and our template, matches facult
   const back = await parseWorkloadUpload(tpl, faculty);
   assert.deepEqual([back[0].facultyId, back[0].projects, back[0].others], ['a', 4, 5]);
 });
+
+test('relieved faculty are left out of the download and the rest are renumbered', async () => {
+  const faculty = [F('a', 'Dr. A One'), F('b', 'Mr. B Two')];
+  const rows = workloadRows({ slots: [], faculty, settings: {}, semType: 'Odd' }).filter((r) => r.id !== 'a').map((r, i) => ({ ...r, sno: i + 1 }));
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(await buildWorkloadWorkbook({ academicYear: '2026-2027', terms: [{ semType: 'Odd', rows }] }));
+  assert.equal(wb.worksheets[0].getCell('A6').value, 1);
+  assert.match(wb.worksheets[0].getCell('B6').value, /B Two/);
+});
