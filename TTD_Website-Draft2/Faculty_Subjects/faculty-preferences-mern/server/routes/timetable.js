@@ -19,6 +19,11 @@ import {
   schemeCourses,
   timetableSubjects,
   resetFacultyOrder,
+  getWorkload,
+  exportWorkload,
+  workloadTemplate,
+  previewWorkload,
+  commitWorkload,
 } from '../controllers/timetableController.js';
 import {
   refreshSchemes,
@@ -55,6 +60,13 @@ router.get('/template', requireAccess('timetable'), downloadTemplate);
 router.post('/import/preview', requireAccess('timetable'), importPreview);
 router.post('/import/commit', requireAccess('timetable'), importCommit);
 router.get('/faculty/:id/availability', facultyAvailability);
+
+// Department workload sheet: view / download for the coordinator and download-only staff; the upload changes data
+router.get('/workload', requireAccess('timetable', 'timetableView'), getWorkload);
+router.get('/workload/export', requireAccess('timetable', 'timetableView'), exportWorkload);
+router.get('/workload/template', requireAccess('timetable'), workloadTemplate);
+router.post('/workload/preview', requireAccess('timetable'), uploadSchemeFile, previewWorkload);
+router.post('/workload/commit', requireAccess('timetable'), commitWorkload);
 
 router.put('/faculty-order', requireAccess('timetable'), saveFacultyOrder);
 router.delete('/faculty-order', requireAccess('timetable'), resetFacultyOrder);
