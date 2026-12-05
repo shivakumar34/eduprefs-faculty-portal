@@ -34,6 +34,7 @@ const adminLinks = [
   { href: '/admin/preferences', label: 'View Submissions', icon: BarChart3, area: 'allocations' },
   { href: '/admin/allocate', label: 'Allocate Subjects', icon: ListOrdered, area: 'allocations' },
   { href: '/timetable', label: 'Timetable', icon: CalendarDays, area: 'timetable' },
+  { href: '/workload', label: 'Workload', icon: BarChart3, area: 'timetable' },
 ];
 
 const teacherLinks = [
@@ -46,6 +47,7 @@ const teacherLinks = [
 
 const staffLinks = [
   { href: '/timetable', label: 'Timetables', icon: CalendarDays, area: 'timetableView' },
+  { href: '/workload', label: 'Workload', icon: BarChart3, area: 'timetableView' },
   { href: '/downloads', label: 'Allocation downloads', icon: ListOrdered, area: 'allocationsView' },
   { href: '/profile', label: 'Profile', icon: User },
 ];

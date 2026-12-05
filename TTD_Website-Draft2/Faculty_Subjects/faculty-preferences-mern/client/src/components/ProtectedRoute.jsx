@@ -12,7 +12,7 @@ const ProtectedRoute = ({ children, allowedRoles, access }) => {
     return <Navigate to="/login" replace />;
   }
 
-  if (access && !can(access)) {
+  if (access && ![].concat(access).some((a) => can(a))) {
     return <Navigate to="/dashboard" replace />;
   }
 

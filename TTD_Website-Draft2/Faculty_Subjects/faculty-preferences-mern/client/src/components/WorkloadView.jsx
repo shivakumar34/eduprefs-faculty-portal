@@ -80,6 +80,17 @@ export default function WorkloadView({ params, canEdit }) {
     }
   };
 
+  const setExcluded = async (id, out) => {
+    const cur = new Set(data.rows.filter((r) => r.excluded).map((r) => r.id));
+    if (out) cur.add(id); else cur.delete(id);
+    try {
+      await api.post('/timetable/workload/exclude', { ...params, ids: [...cur] });
+      setData((d) => ({ ...d, rows: d.rows.map((r) => (r.id === id ? { ...r, excluded: out } : r)) }));
+    } catch {
+      toast.error('Could not save');
+    }
+  };
+
   const setMatch = (i, id) =>
     setPreview((p) => ({ ...p, rows: p.rows.map((r, k) => (k === i ? { ...r, facultyId: id || null, facultyName: p.faculty.find((f) => f._id === id)?.fullName || null } : r)) }));
 
@@ -92,7 +103,7 @@ export default function WorkloadView({ params, canEdit }) {
         <CardHeader>
           <CardTitle className="text-base">Department workload, {term}</CardTitle>
           <CardDescription>
-            Academic load is theory + lab periods from the timetable, plus mentoring. Project and admin load come from the upload (or the individual timetable page). The same numbers print in the individual timetables.
+            Academic load is theory + lab periods from the timetable, plus mentoring. Project and admin load come from the upload (or the individual timetable page). Tick Relieved for faculty who have left; they are left out of the sheet and the download for this term only. The same numbers print in the individual timetables.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex gap-2 flex-wrap">
@@ -178,11 +189,12 @@ export default function WorkloadView({ params, canEdit }) {
                   <th className={th}>Mentoring</th>
                   <th className={th}>Admin / other</th>
                   <th className={th}>Total</th>
+                  {canEdit && <th className={th}>Relieved</th>}
                 </tr>
               </thead>
               <tbody>
                 {data.rows.map((r) => (
-                  <tr key={r.id} className="border-b">
+                  <tr key={r.id} className={'border-b' + (r.excluded ? ' opacity-40' : '')}>
                     <td className="px-2 py-1">{r.sno}</td>
                     <td className="px-2 py-1">{r.name}<span className="text-muted-foreground text-xs"> {r.designation}</span></td>
                     <td className="px-2 py-1 text-center">{r.theory}</td>
@@ -192,6 +204,11 @@ export default function WorkloadView({ params, canEdit }) {
                     <td className="px-2 py-1 text-center">{r.mentor}</td>
                     <td className="px-2 py-1 text-center">{r.others}</td>
                     <td className="px-2 py-1 text-center font-semibold">{r.total}</td>
+                    {canEdit && (
+                      <td className="px-2 py-1 text-center">
+                        <input type="checkbox" checked={!!r.excluded} onChange={(e) => setExcluded(r.id, e.target.checked)} title="Tick to leave this faculty out of the workload sheet for this term" />
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>

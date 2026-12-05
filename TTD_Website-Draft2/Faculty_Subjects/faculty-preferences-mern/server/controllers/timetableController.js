@@ -583,7 +583,25 @@ const itFaculty = async () => (await orderedFaculty('fullName phone email depart
 
 const workloadFor = async (sc) => {
   const [slots, faculty, settings] = await Promise.all([loadScope(sc), itFaculty(), loadSettings(sc)]);
-  return { rows: workloadRows({ slots, faculty, settings, semType: sc.semType }), faculty };
+  const out = new Set((settings?.workloadExclude || []).map(String));
+  const rows = workloadRows({ slots, faculty, settings, semType: sc.semType }).map((r) => ({ ...r, excluded: out.has(String(r.id)) }));
+  return { rows, faculty };
+};
+
+// the sheet and the download leave out faculty who were relieved (and renumber the rest)
+const activeRows = (rows) => rows.filter((r) => !r.excluded).map((r, i) => ({ ...r, sno: i + 1 }));
+
+// @route POST /api/timetable/workload/exclude   body { academicYear, semType, ids }: faculty left out of this term's sheet
+export const setWorkloadExcluded = async (req, res, next) => {
+  try {
+    const sc = scope(req.body);
+    const valid = new Set((await itFaculty()).map((f) => String(f._id)));
+    const ids = [...new Set((Array.isArray(req.body.ids) ? req.body.ids : []).map(String))].filter((x) => valid.has(x));
+    await TimetableSettings.findOneAndUpdate(sc, { $set: { workloadExclude: ids } }, { upsert: true, new: true });
+    res.json({ success: true, data: { excluded: ids } });
+  } catch (e) {
+    next(e);
+  }
 };
 
 // @route GET /api/timetable/workload   one row per IT faculty member for the chosen year and semester
@@ -605,7 +623,7 @@ export const exportWorkload = async (req, res, next) => {
     const sc = scope(req.query);
     const types = req.query.semType === 'both' ? ['Odd', 'Even'] : [sc.semType];
     const terms = [];
-    for (const semType of types) terms.push({ semType, rows: (await workloadFor({ ...sc, semType })).rows });
+    for (const semType of types) terms.push({ semType, rows: activeRows((await workloadFor({ ...sc, semType })).rows) });
     const buffer = await buildWorkloadWorkbook({ academicYear: sc.academicYear, terms });
     const name = `IT Dept Faculty Workload ${sc.academicYear} ${types.length > 1 ? 'ODD and EVEN' : types[0].toUpperCase()}.xlsx`;
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
