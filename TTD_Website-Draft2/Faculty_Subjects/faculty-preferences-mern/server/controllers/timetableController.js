@@ -624,8 +624,17 @@ export const exportWorkload = async (req, res, next) => {
     const sc = scope(req.query);
     const types = req.query.semType === 'both' ? ['Odd', 'Even'] : [sc.semType];
     const terms = [];
-    for (const semType of types) terms.push({ semType, rows: activeRows((await workloadFor({ ...sc, semType })).rows) });
-    const buffer = await buildWorkloadWorkbook({ academicYear: sc.academicYear, terms });
+    const signatures = {};
+    // signs = comma list of tt1, tt2, hod (default all; empty = no signature block)
+    const picked = new Set(req.query.signs === undefined ? ['tt1', 'tt2', 'hod'] : String(req.query.signs).split(',').filter(Boolean));
+    for (const semType of types) {
+      terms.push({ semType, rows: activeRows((await workloadFor({ ...sc, semType })).rows) });
+      if (picked.size) {
+        const sg = (await loadSettings({ ...sc, semType })).signatures || {};
+        signatures[semType] = { ttIncharge: picked.has('tt1') ? sg.ttIncharge : '', ttIncharge2: picked.has('tt2') ? sg.ttIncharge2 : '', hod: picked.has('hod') ? sg.hod : '' };
+      }
+    }
+    const buffer = await buildWorkloadWorkbook({ academicYear: sc.academicYear, terms, signatures: picked.size ? signatures : undefined });
     const name = `IT Dept Faculty Workload ${sc.academicYear} ${types.length > 1 ? 'ODD and EVEN' : types[0].toUpperCase()}.xlsx`;
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', `attachment; filename="${name}"`);

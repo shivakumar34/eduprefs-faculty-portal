@@ -1,3 +1,4 @@
+import { decodeImage, fitInside } from './timetableImages.js';
 // Department workload sheet (one row per faculty member), in the layout of the department's
 // "Faculty Work Load Distribution" sheet: the courses of every semester as "ABBR (hours)", then
 // Academic load (theory + lab), Projects, Mentoring, Admin / other load and the Total.
@@ -84,7 +85,7 @@ export function workloadRows({ slots, faculty, settings = {}, semType }) {
 const THIN = { style: 'thin', color: { argb: 'FF000000' } };
 const BORDER = { top: THIN, left: THIN, bottom: THIN, right: THIN };
 
-function addTermSheet(wb, { academicYear, semType, rows, department }) {
+function addTermSheet(wb, { academicYear, semType, rows, department, signatures }) {
   const columns = TERM_COLUMNS[semType];
   const ws = wb.addWorksheet(`${semType} Semester`);
   const semCols = columns.reduce((n, c) => n + c.cols.length, 0);
@@ -172,14 +173,46 @@ function addTermSheet(wb, { academicYear, semType, rows, department }) {
   for (let k = 3; k < tailStart; k++) ws.getColumn(k).width = 14;
   for (let k = tailStart; k <= lastCol; k++) ws.getColumn(k).width = 15;
   ws.views = [{ state: 'frozen', xSplit: 2, ySplit: 5 }];
+
+  // signatures: Time Table in-charge(s) on the left, HOD on the right (only the ones chosen)
+  const sig = {
+    tt1: decodeImage(signatures?.ttIncharge),
+    tt2: decodeImage(signatures?.ttIncharge2),
+    hod: decodeImage(signatures?.hod),
+  };
+  if (signatures) {
+    const signRow = 6 + rows.length + 1;
+    const labelRow = signRow + 1;
+    const H = 52;
+    ws.getRow(signRow).height = (sig.tt1 || sig.tt2 || sig.hod ? H : 10) * 0.75 + 4;
+    ws.getRow(labelRow).height = 24;
+    ws.mergeCells(labelRow, 2, labelRow, 4);
+    ws.getCell(labelRow, 2).value = 'Time Table In-charges';
+    ws.mergeCells(labelRow, lastCol - 2, labelRow, lastCol);
+    ws.getCell(labelRow, lastCol - 2).value = 'Head of the Department';
+    ws.getCell(labelRow, 2).font = { bold: true, size: 11 };
+    ws.getCell(labelRow, lastCol - 2).font = { bold: true, size: 11 };
+    ws.getCell(labelRow, 2).alignment = { horizontal: 'left', vertical: 'middle' };
+    ws.getCell(labelRow, lastCol - 2).alignment = { horizontal: 'right', vertical: 'middle' };
+    const put = (img, col0, maxW) => {
+      if (!img) return;
+      const size = fitInside(img, maxW, H);
+      const id = wb.addImage({ buffer: img.buffer, extension: img.ext });
+      ws.addImage(id, { tl: { col: col0, row: signRow - 1 + 0.05 }, ext: size });
+    };
+    // second member goes in the next column so the two never overlap (columns C.. are 14 wide)
+    put(sig.tt1, 1.1, 150);
+    put(sig.tt2, 3.4, 150);
+    put(sig.hod, lastCol - 1.9, 170);
+  }
   ws.pageSetup = { orientation: 'landscape', paperSize: 8, fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 } };
 }
 
 /** terms = [{ semType, rows }] (one sheet each) */
-export async function buildWorkloadWorkbook({ academicYear, terms, department = 'Information Technology' }) {
+export async function buildWorkloadWorkbook({ academicYear, terms, department = 'Information Technology', signatures }) {
   const wb = new ExcelJS.Workbook();
   wb.creator = 'EduPrefs';
-  for (const t of terms) addTermSheet(wb, { academicYear, semType: t.semType, rows: t.rows, department });
+  for (const t of terms) addTermSheet(wb, { academicYear, semType: t.semType, rows: t.rows, department, signatures: signatures ? signatures[t.semType] : undefined });
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
 

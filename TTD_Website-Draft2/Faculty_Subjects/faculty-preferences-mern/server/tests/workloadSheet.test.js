@@ -81,3 +81,13 @@ test('relieved faculty are left out of the download and the rest are renumbered'
   assert.equal(wb.worksheets[0].getCell('A6').value, 1);
   assert.match(wb.worksheets[0].getCell('B6').value, /B Two/);
 });
+
+test('workload workbook: signature block only when signatures are passed', async () => {
+  const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+  const rows = workloadRows({ slots: [], faculty: [F('a', 'Dr. A One')], settings: {}, semType: 'Odd' });
+  const load = async (signatures) => { const wb = new ExcelJS.Workbook(); await wb.xlsx.load(await buildWorkloadWorkbook({ academicYear: '2026-2027', terms: [{ semType: 'Odd', rows }], signatures })); return wb.worksheets[0]; };
+  const withSign = await load({ Odd: { ttIncharge: png, ttIncharge2: '', hod: png } });
+  assert.equal(withSign.getImages().length, 2);
+  assert.ok(Object.values(withSign.model.rows.flatMap((r) => r.cells || [])).some((c) => c.value === 'Head of the Department'));
+  assert.equal((await load(undefined)).getImages().length, 0);
+});
