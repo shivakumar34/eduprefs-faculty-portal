@@ -10,6 +10,7 @@ import User from '../models/User.js';
 import TimetableSettings from '../models/TimetableSettings.js';
 import { DEFAULT_COORDINATORS, withDefaultRooms, withDefaultLabs } from '../services/timetableDefaults.js';
 import { buildTimetableWorkbook, buildTimetablePdf } from '../services/timetableExport.js';
+import { workloadRows, buildWorkloadWorkbook, buildWorkloadTemplate, parseWorkloadUpload } from '../services/workloadSheet.js';
 import { timetableFileBase } from '../services/timetableFileName.js';
 import { buildTimetableDocx } from '../services/timetableDocx.js';
 import Subject from '../models/Subject.js';
@@ -571,6 +572,104 @@ export const importCommit = async (req, res, next) => {
       skipped: plan.rows.length - toSave.length,
       data: plan.rows.filter((r) => r.status === 'error' || (r.status === 'warning' && !accept)),
     });
+  } catch (e) {
+    next(e);
+  }
+};
+
+// ---- department workload sheet ---------------------------------------------------------------------
+
+const itFaculty = async () => (await orderedFaculty('fullName phone email department designation')).filter((u) => u.group === 'it');
+
+const workloadFor = async (sc) => {
+  const [slots, faculty, settings] = await Promise.all([loadScope(sc), itFaculty(), loadSettings(sc)]);
+  return { rows: workloadRows({ slots, faculty, settings, semType: sc.semType }), faculty };
+};
+
+// @route GET /api/timetable/workload   one row per IT faculty member for the chosen year and semester
+export const getWorkload = async (req, res, next) => {
+  try {
+    if (labScope(req.user)) return deny(res);
+    const sc = scope(req.query);
+    const { rows } = await workloadFor(sc);
+    res.json({ success: true, data: { ...sc, rows: rows.map(({ cells, ...r }) => r) } });
+  } catch (e) {
+    next(e);
+  }
+};
+
+// @route GET /api/timetable/workload/export?semType=Odd|Even|both
+export const exportWorkload = async (req, res, next) => {
+  try {
+    if (labScope(req.user)) return deny(res);
+    const sc = scope(req.query);
+    const types = req.query.semType === 'both' ? ['Odd', 'Even'] : [sc.semType];
+    const terms = [];
+    for (const semType of types) terms.push({ semType, rows: (await workloadFor({ ...sc, semType })).rows });
+    const buffer = await buildWorkloadWorkbook({ academicYear: sc.academicYear, terms });
+    const name = `IT Dept Faculty Workload ${sc.academicYear} ${types.length > 1 ? 'ODD and EVEN' : types[0].toUpperCase()}.xlsx`;
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
+    res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition');
+    res.send(buffer);
+  } catch (e) {
+    next(e);
+  }
+};
+
+// @route GET /api/timetable/workload/template
+export const workloadTemplate = async (req, res, next) => {
+  try {
+    const sc = scope(req.query);
+    const { rows, faculty } = await workloadFor(sc);
+    const buffer = await buildWorkloadTemplate({ academicYear: sc.academicYear, semType: sc.semType, rows, faculty });
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', 'attachment; filename="admin-and-project-load-template.xlsx"');
+    res.send(buffer);
+  } catch (e) {
+    next(e);
+  }
+};
+
+// @route POST /api/timetable/workload/preview   (multipart file) matches the rows to faculty, saves nothing
+export const previewWorkload = async (req, res, next) => {
+  try {
+    if (!req.file) return res.status(400).json({ success: false, message: 'Choose an Excel file' });
+    const faculty = await itFaculty();
+    let rows;
+    try {
+      rows = await parseWorkloadUpload(req.file.buffer, faculty);
+    } catch (err) {
+      return res.status(400).json({ success: false, message: err.message });
+    }
+    res.json({ success: true, data: { rows, faculty: faculty.map((f) => ({ _id: String(f._id), fullName: f.fullName })) } });
+  } catch (e) {
+    next(e);
+  }
+};
+
+// @route POST /api/timetable/workload/commit   { academicYear, semType, entries: [{ faculty, projects, others }] }
+// Writes the same hand-entered values the individual timetable reads, so both always agree.
+export const commitWorkload = async (req, res, next) => {
+  try {
+    const sc = scope(req.body);
+    const entries = Array.isArray(req.body.entries) ? req.body.entries : [];
+    const ids = new Set((await itFaculty()).map((f) => String(f._id)));
+    const num = (v) => (v === '' || v == null || Number.isNaN(Number(v)) ? undefined : Math.max(0, Number(v)));
+    const cur = (await TimetableSettings.findOne(sc).select('workload').lean())?.workload || [];
+    const byFaculty = new Map(cur.map((w) => [String(w.faculty), { faculty: w.faculty, projects: w.projects, others: w.others }]));
+    let applied = 0;
+    for (const e of entries) {
+      if (!e?.faculty || !ids.has(String(e.faculty))) continue;
+      const prev = byFaculty.get(String(e.faculty)) || { faculty: e.faculty };
+      const projects = num(e.projects);
+      const others = num(e.others);
+      if (projects === undefined && others === undefined) continue; // blank keeps what is there
+      byFaculty.set(String(e.faculty), { faculty: e.faculty, projects: projects ?? prev.projects, others: others ?? prev.others });
+      applied += 1;
+    }
+    await TimetableSettings.findOneAndUpdate(sc, { $set: { workload: [...byFaculty.values()] } }, { upsert: true, new: true });
+    res.json({ success: true, data: { applied } });
   } catch (e) {
     next(e);
   }

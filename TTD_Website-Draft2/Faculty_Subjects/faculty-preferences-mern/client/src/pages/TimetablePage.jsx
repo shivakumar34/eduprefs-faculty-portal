@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, useCallback } from 'react';
+import WorkloadView from '../components/WorkloadView';
 import { DashboardLayout } from '../components/DashboardLayout';
 import api from '../utils/api';
 import { useAuth } from '../contexts/AuthContext';
@@ -293,9 +294,9 @@ export default function TimetablePage() {
         </div>
 
         <div className="flex flex-wrap gap-2 items-end">
-          {(labOnly ? ['room'] : full ? ['class', 'faculty', 'room'] : classLab ? ['class', 'room', 'faculty'] : meta.classes.length ? ['faculty', 'class'] : ['faculty']).map((v) => (
+          {(labOnly ? ['room'] : full ? ['class', 'faculty', 'room', 'workload'] : classLab ? ['class', 'room', 'faculty'] : meta.classes.length ? ['faculty', 'class'] : ['faculty']).map((v) => (
             <Button key={v} variant={view === v ? 'default' : 'outline'} onClick={() => setView(v)}>
-              {v === 'class' ? (full || classLab ? 'Class timetable' : 'My classes') : v === 'faculty' ? (full ? 'Individual timetable' : 'My timetable') : 'Lab room timetable'}
+              {v === 'class' ? (full || classLab ? 'Class timetable' : 'My classes') : v === 'faculty' ? (full ? 'Individual timetable' : 'My timetable') : v === 'workload' ? 'Workload' : 'Lab room timetable'}
             </Button>
           ))}
 
@@ -335,6 +336,8 @@ export default function TimetablePage() {
               Include signatures in download
             </label>
           )}
+          {view !== 'workload' && (
+            <>
           <Button variant="outline" size="sm" onClick={() => download(false)}>
             <Download className="w-4 h-4 mr-1" /> This one (Excel)
           </Button>
@@ -402,8 +405,13 @@ export default function TimetablePage() {
               )}
             </>
           )}
+            </>
+          )}
         </div>
 
+        {view === 'workload' && <WorkloadView params={params} canEdit={isAdmin} />}
+
+        {view !== 'workload' && (
         <Card>
           <CardContent className="pt-4">
             <Grid
@@ -415,6 +423,7 @@ export default function TimetablePage() {
             />
           </CardContent>
         </Card>
+        )}
 
         {view === 'faculty' && availability && (
           <Card>
@@ -438,9 +447,9 @@ export default function TimetablePage() {
         <WorkloadCard key={`${facultyId}-${meta.academicYear}-${meta.semType}`} w={availability.workload} facultyId={facultyId} params={params} isAdmin={isAdmin} onSaved={() => api.get(`/timetable/faculty/${facultyId}/availability`, { params }).then((r) => setAvailability(r.data.data))} />
       )}
       {isAdmin && view === 'faculty' && <FacultyOrderCard faculty={faculty} onSaved={refreshFaculty} />}
-      {isAdmin && <SignatureCard key={`sig-${meta.academicYear}-${meta.semType}`} meta={meta} params={params} />}
-      {isAdmin && <ImportCard meta={meta} params={params} onDone={load} />}
-      {isAdmin && <SchemeCard onDone={load} />}
+      {isAdmin && view !== 'workload' && <SignatureCard key={`sig-${meta.academicYear}-${meta.semType}`} meta={meta} params={params} />}
+      {isAdmin && view !== 'workload' && <ImportCard meta={meta} params={params} onDone={load} />}
+      {isAdmin && view !== 'workload' && <SchemeCard onDone={load} />}
       {isAdmin && view === 'room' && room && <LabDetailsCard key={`lab-${room}-${meta.academicYear}-${meta.semType}`} meta={meta} params={params} room={room} />}
       {isAdmin && view === 'class' && <SettingsCard key={`${meta.academicYear}-${meta.semType}`} meta={meta} params={params} semKey={semKey} section={section} />}
 
