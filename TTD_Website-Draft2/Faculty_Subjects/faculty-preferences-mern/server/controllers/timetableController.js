@@ -386,6 +386,7 @@ const loadSettings = async (sc) => {
       classes: withDefaultRooms(saved.classes || [], sc.semType),
       signatures,
       workload: saved.workload || [],
+      workloadExclude: saved.workloadExclude || [],
       labs: withDefaultLabs(saved.labs || []),
     };
   }
