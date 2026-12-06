@@ -79,7 +79,7 @@ export function DashboardLayout({ children }) {
     <>
       <div className="p-6 border-b border-primary-foreground/10 bg-primary/40 backdrop-blur-md">
         <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-xl bg-white shadow-lg flex items-center justify-center shrink-0 p-1">
+          <div className="w-14 h-14 rounded-xl bg-white shadow-lg flex items-center justify-center shrink-0 p-1">
             <img src="/cbit-logo.png" alt="CBIT logo" className="h-full w-auto object-contain" />
           </div>
           <div>

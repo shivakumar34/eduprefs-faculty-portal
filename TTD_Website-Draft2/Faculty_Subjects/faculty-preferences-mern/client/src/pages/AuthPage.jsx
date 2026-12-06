@@ -123,7 +123,7 @@ export default function AuthPage() {
       <div className="relative w-full max-w-md animate-scale-in">
         {/* Logo */}
         <div className="flex items-center justify-center gap-3 mb-8">
-          <div className="w-16 h-16 rounded-xl bg-white flex items-center justify-center shadow-lg p-1.5">
+          <div className="w-20 h-20 rounded-2xl bg-white flex items-center justify-center shadow-lg p-1.5 shrink-0">
             <img src="/cbit-logo.png" alt="CBIT logo" className="h-full w-auto object-contain" />
           </div>
           <div>
