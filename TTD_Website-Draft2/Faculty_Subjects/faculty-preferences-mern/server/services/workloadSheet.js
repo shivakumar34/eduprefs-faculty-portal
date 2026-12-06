@@ -178,7 +178,7 @@ function addTermSheet(wb, { academicYear, semType, rows, department }) {
 /** terms = [{ semType, rows }] (one sheet each) */
 export async function buildWorkloadWorkbook({ academicYear, terms, department = 'Information Technology' }) {
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'CBIT eSutra';
+  wb.creator = 'EduPrefs';
   for (const t of terms) addTermSheet(wb, { academicYear, semType: t.semType, rows: t.rows, department });
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
