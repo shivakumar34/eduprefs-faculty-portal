@@ -747,7 +747,7 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
                   <option key={c.code} value={c.code}>{c.code} - {c.name}{c.group ? ` (${c.group})` : ''}</option>
                 ))}
               </select>
-              <p className="text-xs text-muted-foreground mt-1">Code and name are printed in the timetable exactly as in the scheme. Faculty already allotted in EduPrefs are suggested.</p>
+              <p className="text-xs text-muted-foreground mt-1">Code and name are printed in the timetable exactly as in the scheme. Faculty already allotted in CBIT eSutra are suggested.</p>
             </div>
           )}
 
@@ -1335,7 +1335,7 @@ function SchemeCard({ onDone }) {
                         <th className="p-1">Group</th>
                         <th className="p-1">Hrs</th>
                         <th className="p-1">Status</th>
-                        <th className="p-1">In EduPrefs</th>
+                        <th className="p-1">In CBIT eSutra</th>
                       </tr>
                     </thead>
                     <tbody>
