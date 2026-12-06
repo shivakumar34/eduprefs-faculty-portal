@@ -5,7 +5,7 @@ import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
-import { BookOpen, GraduationCap, Loader2 } from 'lucide-react';
+import { BookOpen, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 export default function AuthPage() {
@@ -123,12 +123,12 @@ export default function AuthPage() {
       <div className="relative w-full max-w-md animate-scale-in">
         {/* Logo */}
         <div className="flex items-center justify-center gap-3 mb-8">
-          <div className="w-12 h-12 rounded-xl gradient-primary flex items-center justify-center shadow-lg">
-            <GraduationCap className="w-7 h-7 text-primary-foreground" />
+          <div className="w-16 h-16 rounded-xl bg-white flex items-center justify-center shadow-lg p-1.5">
+            <img src="/cbit-logo.png" alt="CBIT logo" className="h-full w-auto object-contain" />
           </div>
           <div>
-            <h1 className="text-2xl font-serif font-semibold text-foreground">EduPrefs</h1>
-            <p className="text-sm text-muted-foreground">Faculty Preference Portal</p>
+            <h1 className="text-2xl font-serif font-semibold text-foreground">CBIT eSutra</h1>
+            <p className="text-sm text-muted-foreground">Faculty Portal</p>
           </div>
         </div>
 

@@ -108,7 +108,7 @@ export const buildAllocationTemplate = ({
   const slots = Math.max(slotsPerGroup, maxInGroup);
 
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'EduPrefs';
+  wb.creator = 'CBIT eSutra';
 
   // ---------- Subject list (also feeds the dropdowns) ----------
   const lists = wb.addWorksheet('Subject list');

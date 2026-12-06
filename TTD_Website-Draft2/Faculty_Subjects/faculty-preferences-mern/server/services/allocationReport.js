@@ -48,7 +48,7 @@ export const buildAllocationReport = ({ subjects, teachers, allocations, academi
   const teacherById = new Map(teachers.map((t) => [String(t._id), t]));
 
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'EduPrefs';
+  wb.creator = 'CBIT eSutra';
   const slots = Math.max(3, ...[...byTeacher.values()].map((l) => l.length));
   const lastCol = 2 + slots + 1;
 

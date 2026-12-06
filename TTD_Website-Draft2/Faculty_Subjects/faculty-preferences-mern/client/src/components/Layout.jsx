@@ -21,7 +21,7 @@ const Layout = ({ children }) => {
       <nav className="navbar">
         <div className="nav-container">
           <div className="nav-brand">
-            <Link to="/dashboard">Faculty Preferences</Link>
+            <Link to="/dashboard">CBIT eSutra</Link>
           </div>
           <div className="nav-links">
             <Link

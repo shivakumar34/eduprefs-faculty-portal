@@ -2,7 +2,7 @@
   "name": "faculty-preferences-client",
   "version": "1.0.0",
   "type": "module",
-  "description": "Frontend client for Faculty Preferences Management System",
+  "description": "Frontend client for CBIT eSutra (faculty portal)",
   "scripts": {
     "test": "node --test",
     "dev": "vite",

@@ -13,7 +13,7 @@ export const TEMPLATE_COLUMNS = [
   { key: 'startPeriod', header: 'Start Period', width: 12, note: '1 to 6' },
   { key: 'count', header: 'No. of Periods', width: 14, note: '1 for theory; any length for a lab (no crossing lunch)' },
   { key: 'kind', header: 'Type', width: 12, note: 'theory, lab, project, elective, activity, external, blocked' },
-  { key: 'subjectCode', header: 'Subject Code', width: 14, note: 'Optional. Must match a subject already in EduPrefs' },
+  { key: 'subjectCode', header: 'Subject Code', width: 14, note: 'Optional. Must match a subject already in CBIT eSutra' },
   { key: 'title', header: 'Label in grid', width: 22, note: 'e.g. DAA, JP LAB, LIBRARY. If empty, the subject short name is used' },
   { key: 'batch', header: 'Batch', width: 8, note: 'B1, B2, B3 or empty for whole class' },
   { key: 'room', header: 'Room', width: 20, note: 'Lab room, exactly as in the Lists sheet. Optional' },
@@ -92,7 +92,7 @@ export function planImport(rows, ctx) {
     const code = String(r.subjectCode).trim().toUpperCase();
     if (code) {
       subject = ctx.subjects.find((s) => String(s.code).toUpperCase() === code);
-      if (!subject) fail(`Subject code ${code} not found in EduPrefs`);
+      if (!subject) fail(`Subject code ${code} not found in CBIT eSutra`);
     }
     const title = String(r.title).trim() || subject?.name || '';
     if (!title) fail('Give a Label or a Subject Code');

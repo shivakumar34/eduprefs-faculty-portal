@@ -134,7 +134,7 @@ export const buildPreferenceWorkbook = ({
       .join('\n');
 
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'EduPrefs';
+  wb.creator = 'CBIT eSutra';
   wb.created = generatedAt;
 
   // ================= Summary =================

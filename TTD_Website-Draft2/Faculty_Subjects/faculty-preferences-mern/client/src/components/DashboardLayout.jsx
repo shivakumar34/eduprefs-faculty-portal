@@ -11,7 +11,6 @@ import {
   DropdownMenuTrigger,
 } from './ui/dropdown-menu';
 import {
-  GraduationCap,
   LayoutDashboard,
   BookOpen,
   Users,
@@ -80,11 +79,11 @@ export function DashboardLayout({ children }) {
     <>
       <div className="p-6 border-b border-primary-foreground/10 bg-primary/40 backdrop-blur-md">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-white shadow-lg flex items-center justify-center shrink-0">
-            <GraduationCap className="w-6 h-6 text-primary" />
+          <div className="w-12 h-12 rounded-xl bg-white shadow-lg flex items-center justify-center shrink-0 p-1">
+            <img src="/cbit-logo.png" alt="CBIT logo" className="h-full w-auto object-contain" />
           </div>
           <div>
-            <h1 className="text-xl font-bold tracking-tight text-white mb-0.5">EduPrefs</h1>
+            <h1 className="text-xl font-bold tracking-tight text-white mb-0.5">CBIT eSutra</h1>
             <p className="text-[10px] font-medium text-primary-foreground/70 uppercase tracking-widest">
               {isAdmin ? 'Administration' : isStaff ? 'Office Portal' : 'Faculty Portal'}
             </p>
