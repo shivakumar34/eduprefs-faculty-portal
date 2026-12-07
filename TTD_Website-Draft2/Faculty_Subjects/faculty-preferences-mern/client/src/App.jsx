@@ -15,6 +15,7 @@ import AdminPreferencesPage from './pages/admin/AdminPreferencesPage';
 import AdminPreferenceFormPage from './pages/admin/AdminPreferenceFormPage';
 import AdminAllocationPage from './pages/admin/AdminAllocationPage';
 import TimetablePage from './pages/TimetablePage';
+import CourseCoordinatorsPage from './pages/CourseCoordinatorsPage';
 import WorkloadPage from './pages/WorkloadPage';
 import OfficeDownloadsPage from './pages/OfficeDownloadsPage';
 
@@ -132,6 +133,15 @@ function App() {
             element={
               <ProtectedRoute access={['timetable', 'timetableView']}>
                 <WorkloadPage />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/course-coordinators"
+            element={
+              <ProtectedRoute access={['timetable', 'timetableView']}>
+                <CourseCoordinatorsPage />
               </ProtectedRoute>
             }
           />

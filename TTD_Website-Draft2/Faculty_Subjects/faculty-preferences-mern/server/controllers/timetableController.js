@@ -10,6 +10,7 @@ import User from '../models/User.js';
 import TimetableSettings from '../models/TimetableSettings.js';
 import { DEFAULT_COORDINATORS, withDefaultRooms, withDefaultLabs } from '../services/timetableDefaults.js';
 import { buildTimetableWorkbook, buildTimetablePdf } from '../services/timetableExport.js';
+import { courseBlocks, withCoordinators, buildCoordinatorWorkbook } from '../services/courseCoordinators.js';
 import { workloadRows, buildWorkloadWorkbook, buildWorkloadTemplate, parseWorkloadUpload } from '../services/workloadSheet.js';
 import { timetableFileBase } from '../services/timetableFileName.js';
 import { buildTimetableDocx } from '../services/timetableDocx.js';
@@ -387,6 +388,8 @@ const loadSettings = async (sc) => {
       signatures,
       workload: saved.workload || [],
       workloadExclude: saved.workloadExclude || [],
+      courseCoordinators: saved.courseCoordinators || [],
+      manualCourses: saved.manualCourses || [],
       labs: withDefaultLabs(saved.labs || []),
     };
   }
@@ -398,6 +401,8 @@ const loadSettings = async (sc) => {
     coordinators: previous?.coordinators?.length ? previous.coordinators : DEFAULT_COORDINATORS,
     classes: withDefaultRooms([], sc.semType),
     workload: [],
+    courseCoordinators: [],
+    manualCourses: [],
     labs: withDefaultLabs(previous?.labs || []),
     signatures: previous?.signatures || {},
   };
@@ -689,6 +694,98 @@ export const commitWorkload = async (req, res, next) => {
     }
     await TimetableSettings.findOneAndUpdate(sc, { $set: { workload: [...byFaculty.values()] } }, { upsert: true, new: true });
     res.json({ success: true, data: { applied } });
+  } catch (e) {
+    next(e);
+  }
+};
+
+// ---- course coordinators ------------------------------------------------------------------------------
+
+const CC_FIRST_YEAR = { Odd: 'I', Even: 'II' };
+const ccText = (v, n = 120) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
+
+const coordinatorData = async (sc) => {
+  const [slots, settings, faculty] = await Promise.all([loadScope(sc), loadSettings(sc), itFaculty()]);
+  const blocks = courseBlocks({ slots, classes: CLASSES[sc.semType], semType: sc.semType });
+  return { blocks: withCoordinators(blocks, settings.courseCoordinators, settings.manualCourses), faculty };
+};
+
+// @route GET /api/timetable/course-coordinators?academicYear&semType
+export const getCourseCoordinators = async (req, res, next) => {
+  try {
+    if (labScope(req.user)) return deny(res);
+    const { blocks, faculty } = await coordinatorData(scope(req.query));
+    res.json({ success: true, data: { blocks, faculty: faculty.map((f) => ({ _id: f._id, fullName: f.fullName, phone: f.phone || '', email: f.email || '' })), firstYear: CC_FIRST_YEAR[scope(req.query).semType] } });
+  } catch (e) {
+    next(e);
+  }
+};
+
+// @route GET /api/timetable/course-coordinators/export?academicYear&semType
+export const exportCourseCoordinators = async (req, res, next) => {
+  try {
+    if (labScope(req.user)) return deny(res);
+    const sc = scope(req.query);
+    const { blocks } = await coordinatorData(sc);
+    const buffer = await buildCoordinatorWorkbook({ academicYear: sc.academicYear, semType: sc.semType, blocks });
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="IT Dept Course Coordinators ${sc.academicYear} ${sc.semType.toUpperCase()}.xlsx"`);
+    res.send(buffer);
+  } catch (e) {
+    next(e);
+  }
+};
+
+// One coordinator: a faculty id (name, phone and mail come from the account) or typed details (people of other departments).
+const ccPerson = async (p, valid) => {
+  if (!p || typeof p !== 'object') return null;
+  if (p.faculty && valid.has(String(p.faculty))) {
+    const u = valid.get(String(p.faculty));
+    return { faculty: String(u._id), name: ccText(u.fullName), phone: ccText(u.phone, 30), email: ccText(u.email) };
+  }
+  const out = { name: ccText(p.name), phone: ccText(p.phone, 30), email: ccText(p.email) };
+  return out.name || out.phone || out.email ? out : null;
+};
+
+// @route POST /api/timetable/course-coordinators/entry   body { academicYear, semType, key, dept, college }
+export const saveCourseCoordinator = async (req, res, next) => {
+  try {
+    const sc = scope(req.body);
+    const key = ccText(req.body.key, 200);
+    if (!key) return res.status(400).json({ success: false, message: 'Course missing' });
+    const valid = new Map((await itFaculty()).map((f) => [String(f._id), f]));
+    const entry = { key, dept: await ccPerson(req.body.dept, valid), college: await ccPerson(req.body.college, valid) };
+    const cur = (await loadSettings(sc)).courseCoordinators || [];
+    const next_ = cur.filter((e) => e.key !== key);
+    if (entry.dept || entry.college) next_.push(entry);
+    await TimetableSettings.findOneAndUpdate(sc, { $set: { courseCoordinators: next_ } }, { upsert: true });
+    res.json({ success: true, data: entry });
+  } catch (e) {
+    next(e);
+  }
+};
+
+// @route POST /api/timetable/course-coordinators/manual   body { academicYear, semType, course:{ id?, semKey, code, title, type, group, sections } } or { remove: key }
+export const saveManualCourse = async (req, res, next) => {
+  try {
+    const sc = scope(req.body);
+    const cur = (await loadSettings(sc)).manualCourses || [];
+    let list = cur;
+    if (req.body.remove) {
+      list = cur.filter((m) => m.key !== req.body.remove);
+    } else {
+      const c = req.body.course || {};
+      const allowed = new Set([...CLASSES[sc.semType].map((x) => x.semKey), CC_FIRST_YEAR[sc.semType]]);
+      if (!allowed.has(c.semKey) || !ccText(c.title)) return res.status(400).json({ success: false, message: 'Choose a semester and give the course title' });
+      const key = c.key && String(c.key).startsWith('manual|') ? c.key : `manual|${Date.now().toString(36)}`;
+      const item = {
+        key, semKey: c.semKey, code: ccText(c.code, 30), title: ccText(c.title, 200), type: ['core', 'pe', 'oe', 'lab', 'project'].includes(c.type) ? c.type : 'core', group: ccText(c.group, 30),
+        sections: Object.fromEntries(['IT-1', 'IT-2', 'IT-3', 'ALL'].map((k) => [k, String(c.sections?.[k] || '').slice(0, 400)])),
+      };
+      list = [...cur.filter((m) => m.key !== key), item];
+    }
+    await TimetableSettings.findOneAndUpdate(sc, { $set: { manualCourses: list } }, { upsert: true });
+    res.json({ success: true });
   } catch (e) {
     next(e);
   }
