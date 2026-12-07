@@ -25,6 +25,10 @@ import {
   previewWorkload,
   commitWorkload,
   setWorkloadExcluded,
+  getCourseCoordinators,
+  exportCourseCoordinators,
+  saveCourseCoordinator,
+  saveManualCourse,
 } from '../controllers/timetableController.js';
 import {
   refreshSchemes,
@@ -67,6 +71,10 @@ router.get('/workload', requireAccess('timetable', 'timetableView'), getWorkload
 router.get('/workload/export', requireAccess('timetable', 'timetableView'), exportWorkload);
 router.get('/workload/template', requireAccess('timetable'), workloadTemplate);
 router.post('/workload/preview', requireAccess('timetable'), uploadSchemeFile, previewWorkload);
+router.get('/course-coordinators', requireAccess('timetable', 'timetableView'), getCourseCoordinators);
+router.get('/course-coordinators/export', requireAccess('timetable', 'timetableView'), exportCourseCoordinators);
+router.post('/course-coordinators/entry', requireAccess('timetable'), saveCourseCoordinator);
+router.post('/course-coordinators/manual', requireAccess('timetable'), saveManualCourse);
 router.post('/workload/exclude', requireAccess('timetable'), setWorkloadExcluded);
 router.post('/workload/commit', requireAccess('timetable'), commitWorkload);
 
