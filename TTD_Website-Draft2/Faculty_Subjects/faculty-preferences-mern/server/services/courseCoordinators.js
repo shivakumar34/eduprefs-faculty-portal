@@ -14,22 +14,25 @@ const FIRST_YEAR = { Odd: 'I', Even: 'II' };
 /** classes = [{ semKey, sections }] of the term. Returns one block per semester, in descending order like the sheet. */
 export function courseBlocks({ slots, classes, semType }) {
   const blocks = [];
-  const semKeys = [...classes.map((c) => c.semKey), FIRST_YEAR[semType]];
+  // the first-year semester is also a class of the term in the even semester: list it once
+  const semKeys = [...new Set([...classes.map((c) => c.semKey), FIRST_YEAR[semType]])];
   for (const semKey of semKeys) {
     const first = semKey === FIRST_YEAR[semType];
     const mine = slots.filter((s) => {
       if (['activity', 'blocked', 'mentoring'].includes(s.kind)) return false;
-      if (first) return (!s.semKey || s.semKey === semKey) && s.kind === 'external';
+      // first year: our own class slots plus what our faculty teach to other departments (external, no class)
+      if (first) return s.semKey === semKey || (!s.semKey && s.kind === 'external');
       return s.semKey === semKey;
     });
     const courses = new Map();
     for (const s of mine) {
-      const sch = s.courseCode && !first ? findCourse(semKey, s.courseCode) : null;
-      const lab = s.kind === 'lab' || s.kind === 'project' || sch?.type === 'lab' || sch?.type === 'project';
+      const ext = s.kind === 'external';
+      const sch = s.courseCode && !ext ? findCourse(semKey, s.courseCode) : null;
+      const lab = s.kind === 'lab' || s.kind === 'project' || sch?.type === 'lab' || sch?.type === 'project' || (ext && /\blab\b/i.test(s.title || ''));
       const code = s.courseCode || s.subject?.code || '';
       const key = `${semKey}|${code || clean(s.title)}|${lab ? 'L' : 'T'}`;
       if (!courses.has(key)) {
-        const abbr = first ? '' : courseAbbrOf(s);
+        const abbr = ext ? '' : courseAbbrOf(s);
         const name = s.courseName || s.subject?.name || s.title;
         courses.set(key, {
           key,
@@ -46,7 +49,7 @@ export function courseBlocks({ slots, classes, semType }) {
       }
       const c = courses.get(key);
       if (s.batch) c.batches.add(s.batch);
-      const sec = s.section && s.section !== 'ALL' && SECTIONS.includes(s.section) ? s.section : s.section && s.section !== 'ALL' ? s.section : 'ALL';
+      const sec = !ext && s.section && s.section !== 'ALL' ? s.section : 'ALL';
       if (!c.sections.has(sec)) c.sections.set(sec, new Map());
       for (const f of s.faculty || []) {
         const id = idOf(f);
