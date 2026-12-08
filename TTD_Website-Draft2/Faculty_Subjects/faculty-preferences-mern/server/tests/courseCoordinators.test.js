@@ -44,3 +44,20 @@ test('coordinators and manual courses merge in; BE before M.Tech, higher semeste
   assert.ok(texts.includes('Dr. C Three'));
   assert.ok(texts.includes('26CSC01'));
 });
+
+test('even semester: the first-year class is listed once, with our own courses and the service subjects', () => {
+  const sl = [
+    slot({ kind: 'theory', semKey: 'II', section: 'IT-1', title: 'DSUC', courseCode: '26CSC03', courseName: 'Data Structures using C', faculty: [fac('a', 'Dr. A One')] }),
+    slot({ kind: 'external', title: 'DSUC', faculty: [fac('b', 'Mr. B Two')] }),
+    slot({ kind: 'external', title: 'DSUC', faculty: [fac('c', 'Dr. C Three')] }),
+    slot({ kind: 'external', title: 'PP LAB', faculty: [fac('b', 'Mr. B Two')] }),
+  ];
+  const blocks = courseBlocks({ slots: sl, classes: [{ semKey: 'II' }, { semKey: 'IV' }], semType: 'Even' });
+  assert.equal(blocks.filter((b) => b.semKey === 'II').length, 1);
+  const rows = blocks.find((b) => b.semKey === 'II').rows;
+  assert.equal(rows.length, 3);
+  const svc = rows.find((r) => r.title === 'DSUC');
+  assert.deepEqual(svc.sections.ALL, ['Mr. B Two', 'Dr. C Three']);
+  assert.equal(rows.find((r) => r.title === 'PP LAB').type, 'lab');
+  assert.deepEqual(rows.find((r) => r.code === '26CSC03').sections, { 'IT-1': ['Dr. A One'] });
+});
