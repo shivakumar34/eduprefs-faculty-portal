@@ -25,6 +25,7 @@ import {
   previewWorkload,
   commitWorkload,
   setWorkloadExcluded,
+  exportMasterTimeTable,
   exportOccupancy,
   getCourseCoordinators,
   exportCourseCoordinators,
@@ -77,6 +78,7 @@ router.get('/course-coordinators/export', requireAccess('timetable', 'timetableV
 router.post('/course-coordinators/entry', requireAccess('timetable'), saveCourseCoordinator);
 router.post('/course-coordinators/manual', requireAccess('timetable'), saveManualCourse);
 router.get('/occupancy/export', requireAccess('timetable', 'timetableView'), exportOccupancy);
+router.get('/workload/master', requireAccess('timetable', 'timetableView'), exportMasterTimeTable);
 router.post('/workload/exclude', requireAccess('timetable'), setWorkloadExcluded);
 router.post('/workload/commit', requireAccess('timetable'), commitWorkload);
 
