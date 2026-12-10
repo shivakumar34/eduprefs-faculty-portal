@@ -69,7 +69,7 @@ export function labOccupancyRows({ slots, labRooms }) {
 const THIN = { style: 'thin', color: { argb: 'FF000000' } };
 const BORDER = { top: THIN, left: THIN, bottom: THIN, right: THIN };
 
-function addSheet(wb, name, title, firstHead, rows) {
+function addSheet(wb, name, title, firstHead, rows, mergeIf = () => true) {
   const ws = wb.addWorksheet(name);
   ws.getColumn(1).width = 8;
   ws.getColumn(2).width = 24;
@@ -98,10 +98,19 @@ function addSheet(wb, name, title, firstHead, rows) {
     const r = 5 + i;
     put(r, 1, row.dept); put(r, 2, row.room); put(r, 3, row.section);
     let lines = 1;
-    row.cells.forEach((day, d) => day.forEach((t, p) => {
-      put(r, 4 + d * PERIODS + p, t || null);
-      lines = Math.max(lines, String(t).split('\n').length);
-    }));
+    row.cells.forEach((day, d) => {
+      for (let p = 0; p < PERIODS; p++) {
+        const t = day[p];
+        // consecutive periods of one day holding the same entry (a 3-period lab, a project block) become one cell
+        let end = p;
+        while (t && mergeIf(t) && end + 1 < PERIODS && day[end + 1] === t) end += 1;
+        put(r, 4 + d * PERIODS + p, t || null);
+        for (let k = p + 1; k <= end; k++) put(r, 4 + d * PERIODS + k, null);
+        if (end > p) ws.mergeCells(r, 4 + d * PERIODS + p, r, 4 + d * PERIODS + end);
+        lines = Math.max(lines, String(t).split('\n').length);
+        p = end;
+      }
+    });
     ws.getRow(r).height = Math.max(26, 13 * lines + 4);
   });
   ws.views = [{ state: 'frozen', xSplit: 3, ySplit: 4 }];
@@ -112,7 +121,7 @@ export async function buildOccupancyWorkbook({ academicYear, semType, classRows,
   const wb = new ExcelJS.Workbook();
   wb.creator = 'EduPrefs';
   const term = `${semType} Semester ${academicYear}`;
-  if (classRows) addSheet(wb, 'Class occupancy', `IT Department Classroom Time Table, ${term}`, 'Room', classRows);
+  if (classRows) addSheet(wb, 'Class occupancy', `IT Department Classroom Time Table, ${term}`, 'Room', classRows, (t) => /project|seminar|lab|mentoring/i.test(t));
   if (labRows) addSheet(wb, 'Lab occupancy', `IT Department Lab Occupancy, ${term}`, 'Lab', labRows);
   return Buffer.from(await wb.xlsx.writeBuffer());
 }

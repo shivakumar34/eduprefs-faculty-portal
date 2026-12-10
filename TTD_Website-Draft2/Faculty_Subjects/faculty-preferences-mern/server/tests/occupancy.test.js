@@ -51,3 +51,17 @@ test('a project block held in a classroom shows in that classroom and in the lab
   const labs = labOccupancyRows({ slots: sl, labRooms: ['IT-LAB-1 (L-103)'] });
   assert.match(labs[0].cells[4][4], /Project/);
 });
+
+test('consecutive periods of a lab block are merged into one cell', async () => {
+  const sl = [3, 4, 5].map((p) => slot({ day: 2, period: p, kind: 'lab', semKey: 'IV', section: 'IT-1', title: 'DBMS LAB', batch: 'B1', room: 'IT-LAB-1 (L-103)' }));
+  sl.push(slot({ day: 2, period: 6, kind: 'lab', semKey: 'IV', section: 'IT-1', title: 'DBMS LAB', batch: 'B1', room: 'IT-LAB-1 (L-103)' }));
+  const labs = labOccupancyRows({ slots: sl, labRooms: ['IT-LAB-1 (L-103)'] });
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(await buildOccupancyWorkbook({ academicYear: '2026-2027', semType: 'Even', classRows: null, labRows: labs }));
+  const ws = wb.getWorksheet('Lab occupancy');
+  // WED = day 3 (index 2): columns D + 12 .. = P..U; periods 3..6 -> R..U merged
+  const merges = Object.values(ws._merges).map((m) => m.model).filter((m) => m.top === 5);
+  assert.equal(merges.length, 1);
+  assert.equal(merges[0].right - merges[0].left, 3);
+  assert.match(ws.getCell(5, merges[0].left).value, /DBMS LAB/);
+});
