@@ -833,7 +833,15 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
               <Label>{kind === 'lab' ? 'Lab room' : 'Room (optional)'}</Label>
               <select className={selectCls} value={room} onChange={(e) => setRoom(e.target.value)}>
                 <option value="">None</option>
-                {meta.labRooms.map((r) => <option key={r}>{r}</option>)}
+                <optgroup label="Lab rooms">
+                  {meta.labRooms.map((r) => <option key={r}>{r}</option>)}
+                </optgroup>
+                {/* a lab or project block can be held in a classroom when no lab is free (for example a class with no lessons that period) */}
+                {[...new Set(Object.values(meta.classRooms || {}).filter((r) => r && !/tentative/i.test(r)))].length > 0 && (
+                  <optgroup label="Class rooms">
+                    {[...new Set(Object.values(meta.classRooms || {}).filter((r) => r && !/tentative/i.test(r)))].map((r) => <option key={r}>{r}</option>)}
+                  </optgroup>
+                )}
               </select>
             </div>
           )}
