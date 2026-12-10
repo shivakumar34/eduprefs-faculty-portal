@@ -285,6 +285,11 @@ function facultyCellText(blocks) {
 const deptName = (f) => String(f.department || '').trim() || 'Department not set';
 const deptOf = (f) => deptName(f).toLowerCase();
 
+// The day rows of one faculty member's timetable (also the rows of the master time table)
+export function facultyGridRows(meta, mine) {
+  return gridRows(meta, mine, (s) => `${courseAbbrOf(s)}${s.semKey ? ' ' + s.semKey + ' SEM ' + (s.section || '') : ''}${batchSuffix(s)}`, { joinBlocks: facultyCellText });
+}
+
 function facultySheet(meta, slots, f, settings) {
   const mine = slots.filter((s) => (s.faculty || []).some((x) => idOf(x) === idOf(f)));
   const w = workloadOf(slots, f, settings);
@@ -298,7 +303,7 @@ function facultySheet(meta, slots, f, settings) {
     ],
     infoLine: [`Name: ${clean(f.fullName)}`, f.phone ? `Ph: ${f.phone}` : '', f.group === 'other' && f.department ? `Dept: ${String(f.department).trim()}` : ''],
     ...common(meta),
-    rows: gridRows(meta, mine, (s) => `${courseAbbrOf(s)}${s.semKey ? ' ' + s.semKey + ' SEM ' + (s.section || '') : ''}${batchSuffix(s)}`, { joinBlocks: facultyCellText }),
+    rows: facultyGridRows(meta, mine),
     tables: [
       {
         // the WORK LOAD heading and the blank column are merged down over the value row; values are centred

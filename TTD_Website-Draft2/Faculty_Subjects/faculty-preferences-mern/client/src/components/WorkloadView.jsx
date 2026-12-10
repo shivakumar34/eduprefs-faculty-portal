@@ -39,6 +39,15 @@ export default function WorkloadView({ params, canEdit }) {
     }
   };
 
+  const [otherDept, setOtherDept] = useState(false);
+  const master = async () => {
+    try {
+      saveBlob(await api.get('/timetable/workload/master', { params: { ...params, dept: otherDept ? 'all' : 'it' }, responseType: 'blob' }), 'master-time-table.xlsx');
+    } catch {
+      toast.error('Download failed');
+    }
+  };
+
   const template = async () => {
     try {
       saveBlob(await api.get('/timetable/workload/template', { params, responseType: 'blob' }), 'admin-and-project-load-template.xlsx');
@@ -124,6 +133,23 @@ export default function WorkloadView({ params, canEdit }) {
               <input ref={fileRef} type="file" accept=".xlsx" className="hidden" onChange={onFile} />
             </>
           )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Master time table (notice board)</CardTitle>
+          <CardDescription>
+            Every faculty member in one sheet for the whole week, with free and occupied periods and the work load. Relieved faculty are left out; faculty with no work are still listed.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex items-center gap-3 flex-wrap">
+          <Button variant="outline" size="sm" onClick={master}>
+            <Download className="w-4 h-4 mr-1" /> Master time table, {params.semType === 'Even' ? 'even' : 'odd'} semester (Excel)
+          </Button>
+          <label className="flex items-center gap-1 text-sm cursor-pointer">
+            <input type="checkbox" checked={otherDept} onChange={(e) => setOtherDept(e.target.checked)} /> Also include other department faculty who teach here
+          </label>
         </CardContent>
       </Card>
 

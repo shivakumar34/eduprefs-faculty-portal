@@ -8,6 +8,7 @@ import crypto from 'crypto';
 import TimetableSlot from '../models/TimetableSlot.js';
 import User from '../models/User.js';
 import TimetableSettings from '../models/TimetableSettings.js';
+import { masterRows, buildMasterWorkbook } from '../services/masterTimeTable.js';
 import { DEFAULT_COORDINATORS, withDefaultRooms, withDefaultLabs } from '../services/timetableDefaults.js';
 import { buildTimetableWorkbook, buildTimetablePdf } from '../services/timetableExport.js';
 import { classOccupancyRows, labOccupancyRows, buildOccupancyWorkbook } from '../services/occupancy.js';
@@ -807,6 +808,27 @@ export const exportOccupancy = async (req, res, next) => {
     const what = type === 'class' ? 'Class' : type === 'lab' ? 'Lab' : 'Class and Lab';
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', `attachment; filename="IT Dept ${what} Occupancy ${sc.academicYear} ${sc.semType.toUpperCase()}.xlsx"`);
+    res.send(buffer);
+  } catch (e) {
+    next(e);
+  }
+};
+
+// @route GET /api/timetable/workload/master?academicYear&semType&dept=it|all
+// Master time table for the notice board: every faculty member of the department (relieved ones left out, those with no
+// work included) with the week's periods and the work load. dept=all adds the other departments' faculty who teach here.
+export const exportMasterTimeTable = async (req, res, next) => {
+  try {
+    if (labScope(req.user)) return deny(res);
+    const sc = scope(req.query);
+    const [slots, settings, all] = await Promise.all([loadScope(sc), loadSettings(sc), orderedFaculty('fullName phone email department designation')]);
+    const relieved = new Set((settings.workloadExclude || []).map(String));
+    const busy = new Set(slots.flatMap((s) => (s.faculty || []).map((f) => String(f._id || f))));
+    const faculty = all.filter((f) => !relieved.has(String(f._id)) && (f.group === 'it' || (req.query.dept === 'all' && busy.has(String(f._id)))));
+    const meta = buildMeta(req.query);
+    const buffer = await buildMasterWorkbook({ meta, rows: masterRows({ meta, slots, faculty, settings }), academicYear: sc.academicYear, semType: sc.semType });
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="IT Dept Master Time Table ${sc.academicYear} ${sc.semType.toUpperCase()}.xlsx"`);
     res.send(buffer);
   } catch (e) {
     next(e);
