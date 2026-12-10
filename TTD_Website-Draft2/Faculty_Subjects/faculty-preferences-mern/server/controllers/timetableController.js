@@ -10,6 +10,7 @@ import User from '../models/User.js';
 import TimetableSettings from '../models/TimetableSettings.js';
 import { DEFAULT_COORDINATORS, withDefaultRooms, withDefaultLabs } from '../services/timetableDefaults.js';
 import { buildTimetableWorkbook, buildTimetablePdf } from '../services/timetableExport.js';
+import { classOccupancyRows, labOccupancyRows, buildOccupancyWorkbook } from '../services/occupancy.js';
 import { courseBlocks, withCoordinators, buildCoordinatorWorkbook } from '../services/courseCoordinators.js';
 import { workloadRows, buildWorkloadWorkbook, buildWorkloadTemplate, parseWorkloadUpload } from '../services/workloadSheet.js';
 import { timetableFileBase } from '../services/timetableFileName.js';
@@ -786,6 +787,27 @@ export const saveManualCourse = async (req, res, next) => {
     }
     await TimetableSettings.findOneAndUpdate(sc, { $set: { manualCourses: list } }, { upsert: true });
     res.json({ success: true });
+  } catch (e) {
+    next(e);
+  }
+};
+
+// @route GET /api/timetable/occupancy/export?academicYear&semType&type=class|lab|both
+// Class room and lab room occupancy, day by day, in the layout of the shared Classroom Master sheet.
+export const exportOccupancy = async (req, res, next) => {
+  try {
+    if (labScope(req.user)) return deny(res);
+    const sc = scope(req.query);
+    const type = ['class', 'lab'].includes(req.query.type) ? req.query.type : 'both';
+    const [slots, settings] = await Promise.all([loadScope(sc), loadSettings(sc)]);
+    const rooms = Object.fromEntries((settings.classes || []).filter((c) => c.room).map((c) => [`${c.semKey}|${c.section}`, c.room]));
+    const classRows = type !== 'lab' ? classOccupancyRows({ slots, classes: CLASSES[sc.semType], rooms }) : null;
+    const labRows = type !== 'class' ? labOccupancyRows({ slots, labRooms: META.labRooms }) : null;
+    const buffer = await buildOccupancyWorkbook({ academicYear: sc.academicYear, semType: sc.semType, classRows, labRows });
+    const what = type === 'class' ? 'Class' : type === 'lab' ? 'Lab' : 'Class and Lab';
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="IT Dept ${what} Occupancy ${sc.academicYear} ${sc.semType.toUpperCase()}.xlsx"`);
+    res.send(buffer);
   } catch (e) {
     next(e);
   }
