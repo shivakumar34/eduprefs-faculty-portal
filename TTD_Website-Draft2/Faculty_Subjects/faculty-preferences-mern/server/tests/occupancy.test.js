@@ -35,3 +35,19 @@ test('lab occupancy: class, subject and batch per lab room; workbook columns mat
   assert.equal(ws.getCell('D5').value, 'DBMS'); // MON period 1 in column D
   assert.equal(ws.getCell('AM4').value, 6); // SAT period 6 in column AM
 });
+
+test('a project block held in a classroom shows in that classroom and in the lab sheet', () => {
+  const sl = [
+    slot({ day: 4, period: 4, kind: 'project', semKey: 'VIII', section: 'IT-1', title: 'Project Part-II', batch: 'B1', room: 'L-309' }), // taken in IT-2's room
+    slot({ day: 4, period: 5, kind: 'project', semKey: 'VIII', section: 'IT-1', title: 'Project Part-II', batch: 'B1', room: 'IT-LAB-1 (L-103)' }),
+    slot({ day: 4, period: 6, kind: 'lab', semKey: 'VIII', section: 'IT-1', title: 'X LAB', batch: 'B1', room: 'IT-LAB-1 (L-103)' }),
+  ];
+  const classes = [{ semKey: 'VIII', sections: ['IT-1', 'IT-2'] }];
+  const rooms = { 'VIII|IT-1': 'L-308', 'VIII|IT-2': 'L-309' };
+  const rows = classOccupancyRows({ slots: sl, classes, rooms });
+  assert.match(rows[1].cells[4][3], /B1: VIII IT-1 .*Project Part-II/); // IT-2's room, labelled with the class using it
+  assert.match(rows[0].cells[4][4], /Project/); // own project block, shown in the class's own row
+  assert.equal(rows[0].cells[4][5], ''); // ordinary lab stays out
+  const labs = labOccupancyRows({ slots: sl, labRooms: ['IT-LAB-1 (L-103)'] });
+  assert.match(labs[0].cells[4][4], /Project/);
+});
