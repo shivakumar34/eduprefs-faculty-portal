@@ -21,23 +21,35 @@ function cellText(entries) {
 
 const emptyGrid = () => Array.from({ length: DAYS.length }, () => Array.from({ length: PERIODS }, () => []));
 
-/** One row per class section: its classroom and the subject of every period spent in the classroom (labs are in the lab rooms). */
+/**
+ * One row per class section: its classroom and what happens in it each period.
+ * Labs are in the lab rooms, so they stay out of the classroom rows, except
+ *  - a project block (e.g. Project Part-II batches) of the class itself, and
+ *  - any lab / project block whose room is a classroom (the lab was not free, or the class has no lessons
+ *    that period): it is shown in that classroom's row as well as in the lab sheet.
+ */
 export function classOccupancyRows({ slots, classes, rooms }) {
   const rows = [];
   for (const c of classes) {
     for (const section of c.sections) {
-      const grid = emptyGrid();
-      for (const s of slots) {
-        if (s.semKey !== c.semKey || !(s.section === section || s.section === 'ALL')) continue;
-        if (['lab', 'external', 'blocked'].includes(s.kind) || (s.kind === 'project' && s.batch)) continue;
-        if (s.day < 0 || s.day >= DAYS.length || s.period < 1 || s.period > PERIODS) continue;
-        const label = s.kind === 'mentoring' ? 'Mentoring' : s.kind === 'activity' ? clean(s.title) : classLabel(s);
-        grid[s.day][s.period - 1].push({ label, batch: s.batch });
-      }
-      rows.push({ dept: 'IT', room: rooms[`${c.semKey}|${section}`] || '', section: sectionLabel(c.semKey, section), cells: grid.map((d) => d.map(cellText)) });
+      rows.push({ dept: 'IT', room: rooms[`${c.semKey}|${section}`] || '', section: sectionLabel(c.semKey, section), semKey: c.semKey, sec: section, grid: emptyGrid() });
     }
   }
-  return rows;
+  const inRange = (s) => s.day >= 0 && s.day < DAYS.length && s.period >= 1 && s.period <= PERIODS;
+  for (const s of slots) {
+    if (!inRange(s) || ['external', 'blocked'].includes(s.kind)) continue;
+    const work = s.kind === 'lab' || s.kind === 'project';
+    for (const row of rows) {
+      const own = s.semKey === row.semKey && (s.section === row.sec || s.section === 'ALL');
+      const heldHere = work && s.room && row.room && s.room === row.room; // taken in this classroom
+      if (!own && !heldHere) continue;
+      if (own && s.kind === 'lab' && !heldHere) continue; // an ordinary lab is in the lab room
+      const label = s.kind === 'mentoring' ? 'Mentoring' : s.kind === 'activity' ? clean(s.title) : classLabel(s);
+      const who = !own && s.semKey ? `${sectionLabel(s.semKey, s.section && s.section !== 'ALL' ? s.section : '')} ` : '';
+      row.grid[s.day][s.period - 1].push({ label: `${who}${label}`.trim(), batch: s.batch });
+    }
+  }
+  return rows.map(({ dept, room, section, grid }) => ({ dept, room, section, cells: grid.map((d) => d.map(cellText)) }));
 }
 
 /** One row per lab room: which class and subject (and batch) uses it in each period. */
