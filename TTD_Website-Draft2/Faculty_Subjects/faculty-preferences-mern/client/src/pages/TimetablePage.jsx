@@ -234,6 +234,20 @@ export default function TimetablePage() {
 
   const sections = meta.classes.find((c) => c.semKey === semKey)?.sections || [];
 
+  const downloadOccupancy = async (type) => {
+    try {
+      const res = await api.get('/timetable/occupancy/export', { params: { ...params, type }, responseType: 'blob' });
+      const url = URL.createObjectURL(res.data);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = /filename="([^"]+)"/i.exec(res.headers['content-disposition'] || '')?.[1] || 'occupancy.xlsx';
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      toast.error('Download failed');
+    }
+  };
+
   const download = async (all, format = 'xlsx', group, extra = {}) => {
     const q = { type: view, format, ...params, ...extra };
     if (all) q.all = 1;
@@ -334,6 +348,15 @@ export default function TimetablePage() {
               />
               Include signatures in download
             </label>
+          )}
+          {(full || classLab) && view !== 'faculty' && (
+            <>
+              <Button variant="outline" size="sm" onClick={() => downloadOccupancy('both')} title="Class room and lab room occupancy day by day, in the layout of the shared Classroom Master sheet">
+                <Download className="w-4 h-4 mr-1" /> Class + Lab occupancy (Excel)
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => downloadOccupancy('class')}>Class occupancy</Button>
+              <Button variant="outline" size="sm" onClick={() => downloadOccupancy('lab')}>Lab occupancy</Button>
+            </>
           )}
           {view !== 'workload' && (
             <>
