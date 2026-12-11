@@ -49,6 +49,9 @@ const labelOf = (s, abbrById) => {
   return t === name || t === `${name} lab` || t === full.toLowerCase() ? full : s.title;
 };
 
+// first letters of the title words, ignoring LAB: 'Employability Lab' -> 'E'
+const initialsOfTitle = (t) => String(t || '').split(/\s+/).filter((w) => w && !/^lab$/i.test(w)).map((w) => w[0]).join('').toUpperCase();
+
 function Grid({ meta, slots, onCellClick, showClass, abbrById = {} }) {
   const cell = (d, p) => slots.filter((s) => s.day === d && s.period === p);
   const cols = [];
@@ -546,6 +549,7 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
   const [semKey, setSemKey] = useState(defaults.semKey);
   const [section, setSection] = useState(defaults.section);
   const [batch, setBatch] = useState('');
+  const [short, setShort] = useState(''); // short form of a 2-batch lab, e.g. EMP -> EMP1, EMP2
   const [room, setRoom] = useState(defaults.room);
   const [count, setCount] = useState(1);
   const [problems, setProblems] = useState(null); // { errors, warnings, needsConfirm }
@@ -637,7 +641,7 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
         faculty: facultyIds,
         semKey: needsClass ? semKey : undefined,
         section: needsClass ? section : undefined,
-        batch: batch || undefined,
+        batch: batch.startsWith('#') ? `${(short || initialsOfTitle(title)).toUpperCase()}${batch.slice(1)}` : batch || undefined,
         room: room || undefined,
         force,
       });
@@ -663,7 +667,10 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
     setFacultyIds((s.faculty || []).map((f) => f._id || f));
     setSemKey(s.semKey || defaults.semKey);
     setSection(s.section || defaults.section);
-    setBatch(s.batch || '');
+    {
+      const m = String(s.batch || '').match(/^(.+?)([12])$/);
+      if (m && !/^B\d$/.test(s.batch)) { setBatch(`#${m[2]}`); setShort(m[1]); } else { setBatch(s.batch || ''); setShort(''); }
+    }
     setRoom(s.room || '');
     setCount(blk.length);
     setAuto([]);
@@ -807,8 +814,23 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
               <Label>Batch (leave empty for whole class)</Label>
               <select className={selectCls} value={batch} onChange={(e) => setBatch(e.target.value)}>
                 <option value="">Whole class</option>
-                {meta.batches.map((b) => <option key={b}>{b}</option>)}
+                <optgroup label="3 batches">
+                  {meta.batches.map((b) => <option key={b} value={b}>{b}</option>)}
+                </optgroup>
+                <optgroup label="2 batches">
+                  <option value="#1">Batch 1 of 2</option>
+                  <option value="#2">Batch 2 of 2</option>
+                </optgroup>
               </select>
+              {batch.startsWith('#') && (
+                <div className="mt-2">
+                  <Label>Short form for this lab</Label>
+                  <Input value={short} onChange={(e) => setShort(e.target.value)} placeholder={initialsOfTitle(title) || 'e.g. EMP'} />
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Shown as {(short || initialsOfTitle(title) || 'EMP').toUpperCase()}{batch.slice(1)} (the other batch is {(short || initialsOfTitle(title) || 'EMP').toUpperCase()}{batch === '#1' ? 2 : 1}).
+                  </p>
+                </div>
+              )}
             </div>
           )}
 
