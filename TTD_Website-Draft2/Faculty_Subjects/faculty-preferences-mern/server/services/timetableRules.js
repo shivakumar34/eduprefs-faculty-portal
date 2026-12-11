@@ -39,6 +39,8 @@ function sameClassScope(a, b) {
 export function classesOverlap(a, b) {
   if (!sameClassScope(a, b)) return false;
   if (!a.batch || !b.batch) return true;
+  // a 2-batch lab ('1','2') and a 3-batch lab ('B1'..'B3') split the class differently, so they always clash
+  if (/^B\d$/.test(a.batch) !== /^B\d$/.test(b.batch)) return true;
   return a.batch === b.batch;
 }
 

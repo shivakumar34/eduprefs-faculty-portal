@@ -15,7 +15,7 @@ export const TEMPLATE_COLUMNS = [
   { key: 'kind', header: 'Type', width: 12, note: 'theory, lab, project, elective, activity, external, blocked' },
   { key: 'subjectCode', header: 'Subject Code', width: 14, note: 'Optional. Must match a subject already in CBIT eSutra' },
   { key: 'title', header: 'Label in grid', width: 22, note: 'e.g. DAA, JP LAB, LIBRARY. If empty, the subject short name is used' },
-  { key: 'batch', header: 'Batch', width: 8, note: 'B1, B2, B3 or empty for whole class' },
+  { key: 'batch', header: 'Batch', width: 8, note: 'B1, B2, B3 (3-batch lab) or 1, 2 (2-batch lab); empty for whole class' },
   { key: 'room', header: 'Room', width: 20, note: 'Lab room, exactly as in the Lists sheet. Optional' },
   { key: 'faculty', header: 'Faculty', width: 40, note: 'Name or CBIT email; separate several with ;  (blocked/external rows need the faculty)' },
 ];

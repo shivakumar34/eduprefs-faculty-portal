@@ -807,7 +807,11 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
               <Label>Batch (leave empty for whole class)</Label>
               <select className={selectCls} value={batch} onChange={(e) => setBatch(e.target.value)}>
                 <option value="">Whole class</option>
-                {meta.batches.map((b) => <option key={b}>{b}</option>)}
+                {(meta.batchGroups || [{ label: 'Batches', values: meta.batches }]).map((g) => (
+                  <optgroup key={g.label} label={g.label}>
+                    {g.values.map((b) => <option key={b} value={b}>{b}</option>)}
+                  </optgroup>
+                ))}
               </select>
             </div>
           )}
