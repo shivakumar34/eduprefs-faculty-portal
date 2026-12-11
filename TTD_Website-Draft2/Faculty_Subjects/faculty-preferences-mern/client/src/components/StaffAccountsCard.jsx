@@ -7,13 +7,14 @@ import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
 
-// Office accounts (steno, lab operator): not faculty, download-only. Created and changed by the admin.
+// Office accounts (steno, lab operator, or both): not faculty, download-only. Created and changed by the admin.
 const KINDS = [
   { id: 'office', label: 'Steno (Admin Executive)', designation: 'Steno (Admin Executive)', access: ['timetableView', 'allocationsView'], hint: 'Downloads every timetable and the subject allocation sheets', needsLabs: false },
+  { id: 'both', label: 'Steno + Lab operator', designation: 'Steno + Lab Operator', access: ['timetableView', 'allocationsView'], hint: 'Downloads every class, individual and lab timetable (all labs) and the subject allocation sheets', needsLabs: false },
   { id: 'operator', label: 'Lab operator', designation: 'Lab Operator', access: ['timetableView'], hint: 'Downloads the timetables of the labs assigned below only', needsLabs: true },
   { id: 'programmer', label: 'Programmer', designation: 'Programmer', access: ['timetableView'], hint: 'Downloads the timetables of the labs assigned below only', needsLabs: true },
 ];
-const kindOf = (u) => (u.designation === 'Programmer' ? 'programmer' : (u.access || []).includes('allocationsView') ? 'office' : 'operator');
+const kindOf = (u) => (u.designation === 'Steno + Lab Operator' ? 'both' : u.designation === 'Programmer' ? 'programmer' : (u.access || []).includes('allocationsView') ? 'office' : 'operator');
 const blank = { fullName: '', email: '', phone: '', facultyId: '', kind: 'office', labs: [] };
 
 export default function StaffAccountsCard({ canManage }) {
@@ -163,7 +164,7 @@ export default function StaffAccountsCard({ canManage }) {
               <div>
                 <p className="font-medium text-sm">{u.fullName} <span className="text-muted-foreground font-normal">· {u.designation || 'Office staff'}{u.facultyId ? ` · ID ${u.facultyId}` : ''} · {u.email}</span></p>
                 <p className="text-xs text-muted-foreground">
-                  {(u.access || []).includes("allocationsView") ? "Timetables + subject allocation downloads" : (u.labs || []).length ? "Lab timetables of the assigned labs" : "Timetable downloads (all labs and classes)"}
+                  {u.designation === 'Steno + Lab Operator' ? "Steno and lab operator: all timetables (every lab and class) + subject allocation downloads" : (u.access || []).includes("allocationsView") ? "Timetables + subject allocation downloads" : (u.labs || []).length ? "Lab timetables of the assigned labs" : "Timetable downloads (all labs and classes)"}
                 </p>
               </div>
               {canManage && (
