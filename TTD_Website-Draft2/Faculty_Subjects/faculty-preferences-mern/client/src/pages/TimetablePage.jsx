@@ -809,7 +809,7 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
             )}
           </div>
 
-          {(kind === 'lab' || kind === 'activity' || kind === 'theory') && (
+          {(kind === 'lab' || kind === 'activity' || kind === 'theory' || kind === 'mentoring') && (
             <div>
               <Label>Batch (leave empty for whole class)</Label>
               <select className={selectCls} value={batch} onChange={(e) => setBatch(e.target.value)}>
