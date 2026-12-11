@@ -35,13 +35,17 @@ function sameClassScope(a, b) {
   return a.section === b.section || a.section === ALL_SECTIONS || b.section === ALL_SECTIONS;
 }
 
+const batchNo = (x) => (String(x).match(/(\d)$/) || [])[1] || x;
+
 // Two entries in the same class overlap unless they are different batches of the same class.
 export function classesOverlap(a, b) {
   if (!sameClassScope(a, b)) return false;
   if (!a.batch || !b.batch) return true;
-  // a 2-batch lab ('1','2') and a 3-batch lab ('B1'..'B3') split the class differently, so they always clash
-  if (/^B\d$/.test(a.batch) !== /^B\d$/.test(b.batch)) return true;
-  return a.batch === b.batch;
+  // 3-batch labs are B1-B3; 2-batch labs are short form + 1 or 2 (EMP1, EMP2). The two systems split the class
+  // differently, so they always clash; inside one system, only the same number (EMP1 vs XYZ1) clashes.
+  const three = (x) => /^B\d$/.test(x);
+  if (three(a.batch) !== three(b.batch)) return true;
+  return batchNo(a.batch) === batchNo(b.batch);
 }
 
 const slotName = (e) => `${DAYS[e.day]} period ${e.period}`;

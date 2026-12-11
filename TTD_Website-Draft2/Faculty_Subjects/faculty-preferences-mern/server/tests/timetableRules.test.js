@@ -31,11 +31,12 @@ test('same class is busy, different batches of the same class are not', () => {
   assert.deepEqual(r.errors, []);
 });
 
-test('2-batch (1, 2) and 3-batch (B1-B3) labs of the same class clash; same system does not', () => {
-  const two = e({ day: 0, period: 1, kind: 'lab', batch: '1', faculty: ['f1'] });
-  assert.equal(classesOverlap(two, e({ day: 0, period: 1, batch: '2' })), false);
-  assert.equal(classesOverlap(two, e({ day: 0, period: 1, batch: '1' })), true);
-  assert.equal(classesOverlap(two, e({ day: 0, period: 1, batch: 'B1' })), true);
+test('2-batch labs (EMP1, EMP2) clash with 3-batch labs; inside the system only the same number clashes', () => {
+  const emp1 = e({ day: 0, period: 1, kind: 'lab', batch: 'EMP1', faculty: ['f1'] });
+  assert.equal(classesOverlap(emp1, e({ day: 0, period: 1, batch: 'EMP2' })), false);
+  assert.equal(classesOverlap(emp1, e({ day: 0, period: 1, batch: 'XYZ2' })), false);
+  assert.equal(classesOverlap(emp1, e({ day: 0, period: 1, batch: 'XYZ1' })), true);
+  assert.equal(classesOverlap(emp1, e({ day: 0, period: 1, batch: 'B1' })), true);
 });
 
 test('room clash', () => {

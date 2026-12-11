@@ -48,12 +48,8 @@ const META = {
   periodsPerDay: PERIODS_PER_DAY,
   lunchAfterPeriod: LUNCH_AFTER_PERIOD,
   maxPeriodsPerDay: MAX_PERIODS_PER_DAY,
-  // 3-batch labs use B1-B3; 2-batch labs use the plain numbers 1 and 2
-  batches: ['B1', 'B2', 'B3', '1', '2'],
-  batchGroups: [
-    { label: '3 batches', values: ['B1', 'B2', 'B3'] },
-    { label: '2 batches', values: ['1', '2'] },
-  ],
+  // 3-batch labs use B1-B3; 2-batch labs use the lab's short form plus 1 or 2 (EMP1, EMP2), typed in the dialog
+  batches: ['B1', 'B2', 'B3'],
   labRooms: ['IT-LAB-1 (L-103)', 'IT-LAB-2 (L-104)', 'IT-LAB-3 (L-106)', 'IT-LAB-4 (L-107)', 'IT-LAB-5 (L-108)', 'IT-LAB-6 (L-404)', 'IT-LAB-7', 'IT-LAB-8 (L-403)'],
   mentoringTitles: ['MENTORING', 'B.E MENTORING', 'M.TECH MENTORING'],
   activityTitles: ['LIBRARY', 'SPORTS', 'MENTORING', 'CLUB ACTIVITY', 'PLACEMENT ACTIVITY', 'PROGRAMMING ACTIVITY', 'PROJECT SEMINARS'],
