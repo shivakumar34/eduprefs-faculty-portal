@@ -18,7 +18,7 @@ export function InstallApp() {
     return () => { window.removeEventListener('beforeinstallprompt', before); window.removeEventListener('appinstalled', installed); };
   }, []);
 
-  if (done || (!evt && !isIos())) return null;
+  if (done) return null;
   const click = async () => {
     if (evt) { evt.prompt(); await evt.userChoice; setEvt(null); } else setTip(!tip);
   };
@@ -29,7 +29,11 @@ export function InstallApp() {
       </button>
       {tip && (
         <p className="mt-2 text-xs text-primary-foreground/80 leading-snug">
-          On iPhone: tap <Share className="inline w-3 h-3" /> Share in Safari, then <b>Add to Home Screen</b>.
+          {isIos() ? (
+            <>On iPhone: open this page in <b>Safari</b>, tap <Share className="inline w-3 h-3" /> Share, then <b>Add to Home Screen</b>.</>
+          ) : (
+            <>Open Chrome’s menu (⋮) and tap <b>Install app</b> or <b>Add to Home screen</b>. If you only see “Add shortcut”, close this tab, open the website again once, then retry.</>
+          )}
         </p>
       )}
     </div>
