@@ -176,9 +176,10 @@ export function buildNoticePdf(model, { signatures } = {}) {
       box(px(i), yy + 16, pw, 16, p.label, { fill: HEAD_BG, bold: true, size: 7.5, thick: true });
     });
     const bodyTop = yy + 32;
-    const dayH = Math.min(62, (doc.page.height - 24 - 100 - bodyTop - 22) / 6);
-    s.grid.forEach((spans, d) => {
-      const ry = bodyTop + d * dayH;
+    const rowsN = Math.max(1, s.grid.length);
+    const dayH = Math.min(62, (doc.page.height - 24 - 100 - bodyTop - 22) / rowsN);
+    s.grid.forEach(({ day: d, spans }, di) => {
+      const ry = bodyTop + di * dayH;
       box(24, ry, dayW, dayH, DAY_NAMES[d].toUpperCase(), { fill: HEAD_BG, bold: true, size: 10, thick: true, align: 'left' });
       for (const sp of spans) {
         const x = px(sp.p);
@@ -203,10 +204,10 @@ export function buildNoticePdf(model, { signatures } = {}) {
         doc.fillColor('#000');
       }
     });
-    box(24 + dayW + 3 * pw, bodyTop, lunchW, dayH * 6, LUNCH, { fill: HEAD_BG, bold: true, size: 8.5, thick: true });
+    box(24 + dayW + 3 * pw, bodyTop, lunchW, dayH * rowsN, LUNCH, { fill: HEAD_BG, bold: true, size: 8.5, thick: true });
     doc.fillColor(RED).font(F.bi).fontSize(9.5).text(
       s.note,
-      24, bodyTop + dayH * 6 + 8, { width: w }
+      24, bodyTop + dayH * rowsN + 8, { width: w }
     );
     foot(w, doc.page.height);
   }
@@ -303,10 +304,10 @@ export async function buildNoticeDocx(model, { signatures } = {}) {
     const colsW = [dayW, pcol, pcol, pcol, lunchW, pcol, pcol, pcol];
     const head = (labels, sz) => new TableRow({ children: [cell(sz ? 'Day / Time' : 'Period', dayW, { fill: 'DCE6F1', bold: true, size: 9.5 }),
       ...labels.slice(0, 3).map((l) => cell(l, pcol, { fill: 'DCE6F1', bold: true, size: sz || 10 })),
-      new TableCell({ width: { size: lunchW, type: WidthType.DXA }, borders: BORDERS, rowSpan: 8, shading: fill('DCE6F1'), verticalAlign: VerticalAlign.CENTER, children: paras(LUNCH, { bold: true, size: 8.5 }) }),
+      new TableCell({ width: { size: lunchW, type: WidthType.DXA }, borders: BORDERS, rowSpan: 2 + s.grid.length, shading: fill('DCE6F1'), verticalAlign: VerticalAlign.CENTER, children: paras(LUNCH, { bold: true, size: 8.5 }) }),
       ...labels.slice(3).map((l) => cell(l, pcol, { fill: 'DCE6F1', bold: true, size: sz || 10 }))] });
     const headNoLunch = (labels, sz) => new TableRow({ children: [cell('Day / Time', dayW, { fill: 'DCE6F1', bold: true, size: 9.5 }), ...labels.slice(0, 3).map((l) => cell(l, pcol, { fill: 'DCE6F1', bold: true, size: sz })), ...labels.slice(3).map((l) => cell(l, pcol, { fill: 'DCE6F1', bold: true, size: sz }))] });
-    const body = s.grid.map((spans, d) => {
+    const body = s.grid.map(({ day: d, spans }) => {
       const left = spans.filter((x) => x.p < 3);
       const right = spans.filter((x) => x.p >= 3);
       const mk = (sp) => cell('', pcol * sp.span, { span: sp.span, children: sp.items.length ? sp.items.flatMap((e) => [...paras(e.text, { bold: true, size: 9 }), ...(e.room ? paras(`(${e.room})`, { bold: true, size: 9, color: 'C00000' }) : [])]) : [new Paragraph({ children: [] })] });
@@ -404,8 +405,8 @@ export async function buildNoticeXlsx(model) {
       style(ws.getCell(y + 1, col(i)), { bold: true, fill: true, size: 9 });
     });
     const top = y + 2;
-    s.grid.forEach((spans, d) => {
-      const ry = top + d;
+    s.grid.forEach(({ day: d, spans }, di) => {
+      const ry = top + di;
       ws.getRow(ry).height = 62;
       ws.getCell(ry, 1).value = DAY_NAMES[d].toUpperCase();
       style(ws.getCell(ry, 1), { bold: true, fill: true, left: true });
@@ -417,7 +418,7 @@ export async function buildNoticeXlsx(model) {
         for (let k = 1; k < sp.span; k++) ws.getCell(ry, col(sp.p + k)).border = B;
       }
     });
-    ws.mergeCells(y, 5, top + 5, 5);
+    ws.mergeCells(y, 5, top + Math.max(1, s.grid.length) - 1, 5);
     ws.getCell(y, 5).value = LUNCH;
     style(ws.getCell(y, 5), { bold: true, fill: true, size: 9 });
     ws.getCell(top + 7, 1).value = s.note;
