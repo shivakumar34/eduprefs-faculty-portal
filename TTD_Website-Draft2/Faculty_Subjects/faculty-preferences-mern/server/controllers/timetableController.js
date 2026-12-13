@@ -26,6 +26,7 @@ import Subject from '../models/Subject.js';
 import Allocation from '../models/Allocation.js';
 import TimetableFacultyOrder from '../models/TimetableFacultyOrder.js';
 import { orderFaculty, isItFaculty } from '../services/timetableFacultyOrder.js';
+import { isRelieved } from '../services/facultyOrder.js';
 import { planImport, buildTemplate } from '../services/timetableImport.js';
 import { isValidSignature } from '../services/timetableImages.js';
 import { getAcademicYear } from '../utils/academicYear.js';
@@ -581,8 +582,9 @@ export const getFreeFaculty = async (req, res, next) => {
     const meta = buildMeta(req.query);
     if (!Number.isInteger(day) || day < 0 || day >= meta.days.length || !meta.periods.some((p) => p.n === period)) return res.status(400).json({ success: false, message: 'day and period are needed' });
     const meId = isTeacher(req) ? String(req.user._id) : String(req.query.facultyId || req.user._id);
-    const [slots, faculty] = await Promise.all([loadScope(sc), orderedFaculty('fullName department')]);
-    const data = freeFacultyForSlot({ slots, faculty: faculty.filter((f) => f.group === 'it'), meId, day, period });
+    const [slots, faculty, settings] = await Promise.all([loadScope(sc), orderedFaculty('fullName department'), loadSettings(sc)]);
+    const relieved = new Set((settings.workloadExclude || []).map(String));
+    const data = freeFacultyForSlot({ slots, faculty: faculty.filter((f) => f.group === 'it' && !relieved.has(String(f._id)) && !isRelieved(f.fullName)), meId, day, period });
     if (!data) return res.status(404).json({ success: false, message: 'You have no class in that period' });
     res.json({ success: true, data: { day: meta.days[day], ...data } });
   } catch (e) {
