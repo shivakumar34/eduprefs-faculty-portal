@@ -1,0 +1,7 @@
+{
+  "appId": "in.ac.cbit.esutra",
+  "appName": "CBIT eSutra",
+  "webDir": "www",
+  "server": { "url": "https://eduprefs.vercel.app", "cleartext": false },
+  "android": { "allowMixedContent": false }
+}
