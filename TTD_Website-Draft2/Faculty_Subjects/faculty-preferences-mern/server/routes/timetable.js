@@ -9,6 +9,7 @@ import {
   listFaculty,
   exportTimetable,
   exportMailPack,
+  getFreeFaculty,
   mailStatus,
   mailRecipients,
   mailSend,
@@ -58,6 +59,7 @@ router.get('/meta', getMeta);
 router.get('/slots', getSlots);
 router.get('/my', myTimetable);
 router.get('/faculty', listFaculty);
+router.get('/free-faculty', getFreeFaculty);
 router.get('/export', exportTimetable);
 router.get('/export/mail-pack', requireAccess('timetable', 'timetableView'), exportMailPack);
 router.get('/settings', getSettings);

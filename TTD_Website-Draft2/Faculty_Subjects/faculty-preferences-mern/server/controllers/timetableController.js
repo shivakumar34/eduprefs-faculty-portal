@@ -1,5 +1,6 @@
 import { subjectAbbr } from '../services/subjectAbbr.js';
 import JSZip from 'jszip';
+import { freeFacultyForDay } from '../services/freeFaculty.js';
 import { packFor, mailText } from '../services/mailPack.js';
 import { sendMail, mailConfigured, mailFrom } from '../services/mailer.js';
 import { hasAccess, canViewTimetable, labScope } from '../services/access.js';
@@ -564,6 +565,24 @@ export const exportMailPack = async (req, res, next) => {
     res.setHeader('Content-Disposition', `attachment; filename="${name.replace(/[^\x20-\x7e]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(name)}`);
     res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition');
     res.send(buffer);
+  } catch (e) {
+    next(e);
+  }
+};
+
+// @desc   Planning a leave: the periods a faculty member has on a weekday and who is free in each of them
+// @route  GET /api/timetable/free-faculty?academicYear&semType&firstYear&day=0..5&facultyId (teachers: always their own)
+export const getFreeFaculty = async (req, res, next) => {
+  try {
+    if (labScope(req.user)) return deny(res);
+    const sc = scope(req.query);
+    const day = Number(req.query.day);
+    const meta = buildMeta(req.query);
+    if (!Number.isInteger(day) || day < 0 || day >= meta.days.length) return res.status(400).json({ success: false, message: 'day must be a weekday number' });
+    const meId = isTeacher(req) ? String(req.user._id) : String(req.query.facultyId || req.user._id);
+    const [slots, faculty] = await Promise.all([loadScope(sc), orderedFaculty('fullName department')]);
+    const data = freeFacultyForDay({ slots, faculty: faculty.filter((f) => f.group === 'it'), meId, day, periods: meta.periods.map((p) => p.n) });
+    res.json({ success: true, data: { day: meta.days[day], periods: data } });
   } catch (e) {
     next(e);
   }
