@@ -59,6 +59,7 @@ const META = {
 
 const CLASSES = {
   Odd: [
+    { semKey: 'I', sections: ['IT-1', 'IT-2', 'IT-3'] }, // first year: the class timetable belongs to Humanities; shown only when asked for
     { semKey: 'III', sections: ['IT-1', 'IT-2', 'IT-3'] },
     { semKey: 'V', sections: ['IT-1', 'IT-2', 'IT-3'] },
     { semKey: 'VII', sections: ['IT-1', 'IT-2', 'IT-3'] },
@@ -75,9 +76,16 @@ const CLASSES = {
   ],
 };
 
+// First year (Sem I in Odd, Sem II in Even) is taught by the Humanities department, so the class-level menus leave it
+// out unless 'Include first year' is ticked (firstYear=1). Our faculty's first-year periods stay in their own
+// timetables, the workload and the master timetable either way.
+const FIRST_YEAR_KEY = { Odd: 'I', Even: 'II' };
+export const wantFirstYear = (q) => String(q?.firstYear) === '1';
+export const classesFor = (semType, includeFirst) => CLASSES[semType].filter((c) => includeFirst || c.semKey !== FIRST_YEAR_KEY[semType]);
+
 const buildMeta = (q) => {
   const sc = scope(q);
-  return { ...META, ...sc, classes: CLASSES[sc.semType] };
+  return { ...META, ...sc, classes: classesFor(sc.semType, wantFirstYear(q)) };
 };
 
 const scope = (q) => ({
@@ -805,7 +813,7 @@ export const exportOccupancy = async (req, res, next) => {
     const type = ['class', 'lab'].includes(req.query.type) ? req.query.type : 'both';
     const [slots, settings] = await Promise.all([loadScope(sc), loadSettings(sc)]);
     const rooms = Object.fromEntries((settings.classes || []).filter((c) => c.room).map((c) => [`${c.semKey}|${c.section}`, c.room]));
-    const classRows = type !== 'lab' ? classOccupancyRows({ slots, classes: CLASSES[sc.semType], rooms }) : null;
+    const classRows = type !== 'lab' ? classOccupancyRows({ slots, classes: classesFor(sc.semType, wantFirstYear(req.query)), rooms }) : null;
     const labRows = type !== 'class' ? labOccupancyRows({ slots, labRooms: META.labRooms }) : null;
     const buffer = await buildOccupancyWorkbook({ academicYear: sc.academicYear, semType: sc.semType, classRows, labRows });
     const what = type === 'class' ? 'Class' : type === 'lab' ? 'Lab' : 'Class and Lab';
@@ -843,7 +851,7 @@ const noticeFor = async (q) => {
   const sc = scope(q);
   const [slots, settings] = await Promise.all([loadScope(sc), loadSettings(sc)]);
   const rooms = Object.fromEntries((settings.classes || []).filter((c) => c.room).map((c) => [`${c.semKey}|${c.section}`, c.room]));
-  return { sc, settings, model: noticeModel({ classes: CLASSES[sc.semType], slots, rooms, semType: sc.semType, academicYear: sc.academicYear, wef: settings.wef, scheme: schemeFor, includeAll: q.all === '1' }) };
+  return { sc, settings, model: noticeModel({ classes: classesFor(sc.semType, wantFirstYear(q)), slots, rooms, semType: sc.semType, academicYear: sc.academicYear, wef: settings.wef, scheme: schemeFor, includeAll: q.all === '1' }) };
 };
 
 // @route GET /api/timetable/classroom-notice?academicYear&semType   (preview for the page)

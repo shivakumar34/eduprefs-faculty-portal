@@ -31,7 +31,7 @@ export default function ClassroomNoticePage() {
     if (!sel.academicYear || !sel.semType) return;
     setData(null);
     api.get('/timetable/classroom-notice', { params: { ...sel, all: all ? 1 : 0 } }).then((r) => setData(r.data.data)).catch(() => setData({ error: true }));
-  }, [sel.academicYear, sel.semType, all]);
+  }, [sel.academicYear, sel.semType, sel.firstYear, all]);
 
   const change = (v) => {
     setSel(v);
@@ -72,6 +72,9 @@ export default function ClassroomNoticePage() {
             <option value="Odd">Odd semester</option>
             <option value="Even">Even semester</option>
           </select>
+          <label className="flex items-center gap-1.5 text-sm" title="First year is taught by the Humanities department, so it is left out unless you tick this">
+            <input type="checkbox" checked={sel.firstYear === '1'} onChange={(e) => change({ ...sel, firstYear: e.target.checked ? '1' : '' })} /> Include first year
+          </label>
         </div>
 
         <Card>

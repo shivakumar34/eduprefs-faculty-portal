@@ -298,6 +298,9 @@ export default function TimetablePage() {
               <option value="Odd">Odd semester</option>
               <option value="Even">Even semester</option>
             </select>
+            <label className="flex items-center gap-1.5 text-sm" title="First year is taught by the Humanities department; its class timetable is hidden unless you tick this">
+              <input type="checkbox" checked={sel.firstYear === '1'} onChange={(e) => setSel({ ...sel, firstYear: e.target.checked ? '1' : '' })} /> Include first year
+            </label>
           </div>
           <p className="text-muted-foreground text-sm">
             {isAdmin
