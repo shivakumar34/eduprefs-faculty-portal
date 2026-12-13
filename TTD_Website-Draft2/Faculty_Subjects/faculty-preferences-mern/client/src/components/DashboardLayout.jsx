@@ -22,6 +22,7 @@ import {
   LogOut,
   Menu,
   X,
+  DoorOpen,
 } from 'lucide-react';
 import { useState } from 'react';
 import { cn } from '../lib/utils';
@@ -34,6 +35,7 @@ const adminLinks = [
   { href: '/admin/preferences', label: 'View Submissions', icon: BarChart3, area: 'allocations' },
   { href: '/admin/allocate', label: 'Allocate Subjects', icon: ListOrdered, area: 'allocations' },
   { href: '/timetable', label: 'Timetable', icon: CalendarDays, area: 'timetable' },
+  { href: '/classroom-notice', label: 'Class Room Notice', icon: DoorOpen, area: 'timetable' },
   { href: '/workload', label: 'Workload', icon: BarChart3, area: 'timetable' },
   { href: '/course-coordinators', label: 'Course Coordinators', icon: ClipboardList, area: 'timetable' },
 ];
@@ -48,6 +50,7 @@ const teacherLinks = [
 
 const staffLinks = [
   { href: '/timetable', label: 'Timetables', icon: CalendarDays, area: 'timetableView' },
+  { href: '/classroom-notice', label: 'Class Room Notice', icon: DoorOpen, area: 'timetableView' },
   { href: '/workload', label: 'Workload', icon: BarChart3, area: 'timetableView' },
   { href: '/course-coordinators', label: 'Course Coordinators', icon: ClipboardList, area: 'timetableView' },
   { href: '/downloads', label: 'Allocation downloads', icon: ListOrdered, area: 'allocationsView' },

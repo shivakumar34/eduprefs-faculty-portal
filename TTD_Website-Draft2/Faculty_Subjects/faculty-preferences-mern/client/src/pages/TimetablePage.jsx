@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { useEffect, useMemo, useState, useCallback } from 'react';
 import { DashboardLayout } from '../components/DashboardLayout';
 import api from '../utils/api';
@@ -359,6 +360,7 @@ export default function TimetablePage() {
               </Button>
               <Button variant="outline" size="sm" onClick={() => downloadOccupancy('class')}>Class occupancy</Button>
               <Button variant="outline" size="sm" onClick={() => downloadOccupancy('lab')}>Lab occupancy</Button>
+              <Button variant="outline" size="sm" asChild><Link to="/classroom-notice">Class room notice for students</Link></Button>
             </>
           )}
           {view !== 'workload' && (
