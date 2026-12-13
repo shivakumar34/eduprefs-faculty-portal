@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { cn } from '../lib/utils';
+import { InstallApp } from './InstallApp';
 
 const adminLinks = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -125,6 +126,7 @@ export function DashboardLayout({ children }) {
         })}
       </nav>
 
+      <InstallApp />
       <div className="p-5 border-t border-primary-foreground/10 backdrop-blur-md bg-primary/10">
         <Button
           onClick={handleSignOut}
