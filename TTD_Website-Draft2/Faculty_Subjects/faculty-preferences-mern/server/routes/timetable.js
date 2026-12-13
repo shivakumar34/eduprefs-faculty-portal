@@ -9,6 +9,9 @@ import {
   listFaculty,
   exportTimetable,
   exportMailPack,
+  mailStatus,
+  mailRecipients,
+  mailSend,
   getSettings,
   saveSettings,
   downloadTemplate,
@@ -81,6 +84,9 @@ router.get('/course-coordinators', requireAccess('timetable', 'timetableView'), 
 router.get('/course-coordinators/export', requireAccess('timetable', 'timetableView'), exportCourseCoordinators);
 router.post('/course-coordinators/entry', requireAccess('timetable'), saveCourseCoordinator);
 router.post('/course-coordinators/manual', requireAccess('timetable'), saveManualCourse);
+router.get('/mail/status', requireAccess('timetable'), mailStatus);
+router.get('/mail/recipients', requireAccess('timetable'), mailRecipients);
+router.post('/mail/send', requireAccess('timetable'), mailSend);
 router.get('/classroom-notice', requireAccess('timetable', 'timetableView'), getClassroomNotice);
 router.get('/classroom-notice/export', requireAccess('timetable', 'timetableView'), exportClassroomNotice);
 router.get('/occupancy/export', requireAccess('timetable', 'timetableView'), exportOccupancy);

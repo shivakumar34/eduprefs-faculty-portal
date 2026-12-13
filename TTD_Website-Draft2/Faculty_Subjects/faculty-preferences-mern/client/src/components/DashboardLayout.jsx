@@ -23,6 +23,7 @@ import {
   Menu,
   X,
   DoorOpen,
+  Mail,
 } from 'lucide-react';
 import { useState } from 'react';
 import { cn } from '../lib/utils';
@@ -37,6 +38,7 @@ const adminLinks = [
   { href: '/timetable', label: 'Timetable', icon: CalendarDays, area: 'timetable' },
   { href: '/classroom-notice', label: 'Class Room Notice', icon: DoorOpen, area: 'timetable' },
   { href: '/workload', label: 'Workload', icon: BarChart3, area: 'timetable' },
+  { href: '/mail-timetables', label: 'Mail Timetables', icon: Mail, area: 'timetable' },
   { href: '/course-coordinators', label: 'Course Coordinators', icon: ClipboardList, area: 'timetable' },
 ];
 
