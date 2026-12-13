@@ -253,3 +253,16 @@ test('service department individual timetables: filtered and ordered by departme
   assert.deepEqual(names({ dept: 'mathematics' }), ['Zed', 'Bob']);
   assert.equal(timetableFileBase({ type: 'faculty', all: true, group: 'other', dept: 'Mathematics' }), 'Mathematics Dept Faculty Individual TT');
 });
+
+test('the three "all" PDFs of the mail pack zip up with their own names', async () => {
+  const { buildTimetablePdf } = await import('../services/timetableExport.js');
+  const { timetableFileBase } = await import('../services/timetableFileName.js');
+  const JSZip = (await import('jszip')).default;
+  const zip = new JSZip();
+  for (const type of ['class', 'faculty', 'room']) {
+    const o = { type, meta, slots, faculty: [f1], settings: {}, all: true, sign: true };
+    zip.file(`${timetableFileBase(o)}.pdf`, await buildTimetablePdf(o));
+  }
+  const back = await JSZip.loadAsync(await zip.generateAsync({ type: 'nodebuffer' }));
+  assert.deepEqual(Object.keys(back.files).sort(), ['IT Faculty Individual TT.pdf', 'IT LAB TT.pdf', 'IT Class TT.pdf'].sort());
+});

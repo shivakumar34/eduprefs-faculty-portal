@@ -1,4 +1,5 @@
 import { subjectAbbr } from '../services/subjectAbbr.js';
+import JSZip from 'jszip';
 import { hasAccess, canViewTimetable, labScope } from '../services/access.js';
 import { workloadOf } from '../services/timetableLayout.js';
 import { findCourse, courseList, inferCourse, schemeFor } from '../services/timetableScheme.js';
@@ -530,6 +531,34 @@ export const exportTimetable = async (req, res, next) => {
     const base = timetableFileBase({ ...opts, facultyName: who?.fullName });
     const name = `${base}.${fmt}`;
     res.setHeader('Content-Type', { pdf: 'application/pdf', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }[fmt]);
+    res.setHeader('Content-Disposition', `attachment; filename="${name.replace(/[^\x20-\x7e]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(name)}`);
+    res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition');
+    res.send(buffer);
+  } catch (e) {
+    next(e);
+  }
+};
+
+// @desc   One ZIP with the three PDFs that go to the faculty by mail: all class TTs, all individual TTs, all lab TTs
+// @route  GET /api/timetable/export/mail-pack?academicYear&semType&firstYear=1&sign=0
+export const exportMailPack = async (req, res, next) => {
+  try {
+    const sc = scope(req.query);
+    const [slots, faculty, settings] = await Promise.all([loadScope(sc), orderedFaculty('fullName phone email department'), loadSettings(sc)]);
+    const base = { meta: buildMeta(req.query), slots, faculty, settings, all: true, sign: req.query.sign !== '0' };
+    const parts = [
+      { type: 'class' },
+      { type: 'faculty' },
+      { type: 'room' },
+    ];
+    const zip = new JSZip();
+    for (const part of parts) {
+      const opts = { ...base, type: part.type };
+      zip.file(`${timetableFileBase(opts)}.pdf`, await buildTimetablePdf(opts));
+    }
+    const buffer = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
+    const name = `IT Timetables ${sc.academicYear} ${sc.semType} sem.zip`;
+    res.setHeader('Content-Type', 'application/zip');
     res.setHeader('Content-Disposition', `attachment; filename="${name.replace(/[^\x20-\x7e]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(name)}`);
     res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition');
     res.send(buffer);

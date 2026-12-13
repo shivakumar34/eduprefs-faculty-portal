@@ -252,6 +252,23 @@ export default function TimetablePage() {
     }
   };
 
+  const downloadMailPack = async () => {
+    try {
+      const q = { ...params };
+      if (!withSign) q.sign = 0;
+      const res = await api.get('/timetable/export/mail-pack', { params: q, responseType: 'blob' });
+      const url = URL.createObjectURL(res.data);
+      const a = document.createElement('a');
+      a.href = url;
+      const star = /filename\*=UTF-8''([^;]+)/i.exec(res.headers['content-disposition'] || '');
+      a.download = star ? decodeURIComponent(star[1]) : 'IT Timetables.zip';
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      toast.error('Download failed');
+    }
+  };
+
   const download = async (all, format = 'xlsx', group, extra = {}) => {
     const q = { type: view, format, ...params, ...extra };
     if (all) q.all = 1;
@@ -365,6 +382,11 @@ export default function TimetablePage() {
               <Button variant="outline" size="sm" onClick={() => downloadOccupancy('lab')}>Lab occupancy</Button>
               <Button variant="outline" size="sm" asChild><Link to="/classroom-notice">Class room notice for students</Link></Button>
             </>
+          )}
+          {(full || classLab) && view !== 'workload' && (
+            <Button variant="outline" size="sm" onClick={downloadMailPack} title="One ZIP with 3 PDFs to attach in the mail to faculty: all class timetables, all individual timetables, all lab timetables">
+              <Download className="w-4 h-4 mr-1" /> Mail pack (ZIP of 3 PDFs)
+            </Button>
           )}
           {view !== 'workload' && (
             <>

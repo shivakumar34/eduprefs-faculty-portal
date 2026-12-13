@@ -8,6 +8,7 @@ import {
   myTimetable,
   listFaculty,
   exportTimetable,
+  exportMailPack,
   getSettings,
   saveSettings,
   downloadTemplate,
@@ -55,6 +56,7 @@ router.get('/slots', getSlots);
 router.get('/my', myTimetable);
 router.get('/faculty', listFaculty);
 router.get('/export', exportTimetable);
+router.get('/export/mail-pack', requireAccess('timetable', 'timetableView'), exportMailPack);
 router.get('/settings', getSettings);
 router.post('/external-faculty', requireAccess('timetable'), addExternalFaculty);
 router.get('/scheme', requireAccess('timetable'), schemeCourses);
