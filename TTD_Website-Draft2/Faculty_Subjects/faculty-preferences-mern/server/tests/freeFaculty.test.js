@@ -1,28 +1,30 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { freeFacultyForDay } from '../services/freeFaculty.js';
+import { freeFacultyForSlot } from '../services/freeFaculty.js';
 
 const faculty = [{ _id: 'a', fullName: 'A' }, { _id: 'b', fullName: 'B' }, { _id: 'c', fullName: 'C' }, { _id: 'd', fullName: 'D' }];
-const S = (day, period, fac, semKey = 'IV', section = 'IT-1') => ({ day, period, kind: 'theory', title: 'X', semKey, section, faculty: fac.map((_id) => ({ _id })) });
+const S = (day, period, fac, o = {}) => ({ day, period, kind: 'theory', title: 'X', semKey: 'IV', section: 'IT-1', faculty: fac.map((_id) => ({ _id })), blockId: `b${day}${period}${fac[0]}`, ...o });
 
-test('lists the periods I have that day with everyone who has nothing then', () => {
-  const slots = [S(0, 1, ['a']), S(0, 3, ['a']), S(0, 1, ['b'], 'IV', 'IT-2'), S(1, 2, ['a'])];
-  const r = freeFacultyForDay({ slots, faculty, meId: 'a', day: 0, periods: [1, 2, 3, 4, 5, 6] });
-  assert.deepEqual(r.map((x) => x.period), [1, 3]);
-  assert.deepEqual(r[0].free.map((f) => f.id).sort(), ['c', 'd']); // b is busy in period 1, a is me
-  assert.deepEqual(r[1].free.map((f) => f.id).sort(), ['b', 'c', 'd']);
+test('a 1-hour class: everyone with nothing in that period, not me', () => {
+  const slots = [S(0, 1, ['a']), S(0, 1, ['b'], { section: 'IT-2' }), S(0, 2, ['c'])];
+  const r = freeFacultyForSlot({ slots, faculty, meId: 'a', day: 0, period: 1 });
+  assert.deepEqual(r.periods, [1]);
+  assert.deepEqual(r.free.map((f) => f.id).sort(), ['c', 'd']);
+  assert.deepEqual(r.partial, []);
 });
 
-test('faculty who teach that section come first, then the lightest day', () => {
-  const slots = [S(0, 1, ['a']), S(2, 4, ['d']), S(0, 4, ['b'], 'IV', 'IT-2'), S(0, 5, ['b'], 'IV', 'IT-2'), S(0, 6, ['c'], 'VI', 'IT-1')];
-  const r = freeFacultyForDay({ slots, faculty, meId: 'a', day: 0, periods: [1] })[0].free;
-  assert.equal(r[0].id, 'd'); // teaches IV IT-1 on another day
-  assert.equal(r[0].teachesSection, true);
-  assert.deepEqual(r.slice(1).map((f) => f.id), ['c', 'b']); // c has 1 period that day, b has 2
+test('a 3-hour lab: free means free for all 3 hours; part-time free ones are listed apart', () => {
+  const lab = (p) => S(1, p, ['a'], { kind: 'lab', blockId: 'L1', batch: 'B1' });
+  const slots = [lab(4), lab(5), lab(6), S(1, 5, ['b'], { section: 'IT-2' }), S(1, 4, ['c'], { section: 'IT-3' })];
+  const r = freeFacultyForSlot({ slots, faculty, meId: 'a', day: 1, period: 5 });
+  assert.deepEqual(r.periods, [4, 5, 6]);
+  assert.deepEqual(r.free.map((f) => f.id), ['d']);
+  assert.deepEqual(r.partial.map((f) => [f.id, f.freePeriods]).sort(), [['b', [4, 6]], ['c', [5, 6]]]);
 });
 
-test('a common elective in period p keeps its faculty busy; a day without my periods gives nothing', () => {
-  const slots = [S(0, 1, ['a']), S(0, 1, ['b'], 'IV', 'ALL')];
-  assert.ok(!freeFacultyForDay({ slots, faculty, meId: 'a', day: 0, periods: [1] })[0].free.some((f) => f.id === 'b'));
-  assert.deepEqual(freeFacultyForDay({ slots, faculty, meId: 'a', day: 3, periods: [1, 2] }), []);
+test('same-section teachers come first, then the lightest day; no class there gives null', () => {
+  const slots = [S(0, 1, ['a']), S(2, 4, ['d']), S(0, 4, ['b'], { section: 'IT-2' }), S(0, 5, ['b'], { section: 'IT-2' }), S(0, 6, ['c'], { semKey: 'VI' })];
+  const r = freeFacultyForSlot({ slots, faculty, meId: 'a', day: 0, period: 1 }).free;
+  assert.deepEqual(r.map((f) => f.id), ['d', 'c', 'b']);
+  assert.equal(freeFacultyForSlot({ slots, faculty, meId: 'a', day: 3, period: 1 }), null);
 });

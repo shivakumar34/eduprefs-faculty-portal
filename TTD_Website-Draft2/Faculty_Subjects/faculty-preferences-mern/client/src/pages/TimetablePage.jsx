@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { FreeFacultyCard } from '../components/FreeFacultyCard';
+import { FreeFacultyDialog } from '../components/FreeFacultyDialog';
 import { useEffect, useMemo, useState, useCallback } from 'react';
 import { DashboardLayout } from '../components/DashboardLayout';
 import api from '../utils/api';
@@ -149,6 +149,7 @@ export default function TimetablePage() {
   const [dept, setDept] = useState('all'); // service department for the department-wise individual timetables
   const serviceDepts = [...new Set(faculty.filter((f) => f.group === 'other').map((f) => String(f.department || '').trim() || 'Department not set'))].sort();
   const [room, setRoom] = useState('');
+  const [freeFor, setFreeFor] = useState(null); // { day, period } of the faculty member's own period clicked for 'who is free'
   const [withSign, setWithSign] = useState(() => {
     try { return localStorage.getItem('tt-with-sign') !== '0'; } catch { return true; }
   }); // tick = signatures in the downloaded class timetable
@@ -470,7 +471,7 @@ export default function TimetablePage() {
               slots={visible}
               abbrById={Object.fromEntries(subjects.map((x) => [x._id, x.shortName || x.abbr]))}
               showClass={view !== 'class'}
-              onCellClick={isAdmin ? (day, period, existing) => setDialog({ day, period, existing }) : null}
+              onCellClick={isAdmin ? (day, period, existing) => setDialog({ day, period, existing }) : view === 'faculty' && !labOnly && !full ? (day, period, existing) => existing.some((x) => (x.faculty || []).some((f) => f._id === facultyId)) && setFreeFor({ day, period }) : null}
             />
           </CardContent>
         </Card>
@@ -494,7 +495,7 @@ export default function TimetablePage() {
         )}
       </div>
 
-      {view === 'faculty' && facultyId && !labOnly && <FreeFacultyCard key={`free-${facultyId}-${meta.academicYear}-${meta.semType}`} meta={meta} params={params} facultyId={facultyId} />}
+      {freeFor && <FreeFacultyDialog meta={meta} params={params} facultyId={facultyId} day={freeFor.day} period={freeFor.period} onClose={() => setFreeFor(null)} />}
       {view === 'faculty' && availability?.workload && (
         <WorkloadCard key={`${facultyId}-${meta.academicYear}-${meta.semType}`} w={availability.workload} facultyId={facultyId} params={params} isAdmin={isAdmin} onSaved={() => api.get(`/timetable/faculty/${facultyId}/availability`, { params }).then((r) => setAvailability(r.data.data))} />
       )}
