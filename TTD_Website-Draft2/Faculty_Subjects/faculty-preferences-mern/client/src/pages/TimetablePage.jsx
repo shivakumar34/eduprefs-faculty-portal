@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { FreeFacultyCard } from '../components/FreeFacultyCard';
 import { useEffect, useMemo, useState, useCallback } from 'react';
 import { DashboardLayout } from '../components/DashboardLayout';
 import api from '../utils/api';
@@ -493,6 +494,7 @@ export default function TimetablePage() {
         )}
       </div>
 
+      {view === 'faculty' && facultyId && !labOnly && <FreeFacultyCard key={`free-${facultyId}-${meta.academicYear}-${meta.semType}`} meta={meta} params={params} facultyId={facultyId} />}
       {view === 'faculty' && availability?.workload && (
         <WorkloadCard key={`${facultyId}-${meta.academicYear}-${meta.semType}`} w={availability.workload} facultyId={facultyId} params={params} isAdmin={isAdmin} onSaved={() => api.get(`/timetable/faculty/${facultyId}/availability`, { params }).then((r) => setAvailability(r.data.data))} />
       )}
