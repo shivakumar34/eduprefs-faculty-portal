@@ -1,6 +1,6 @@
 import { subjectAbbr } from '../services/subjectAbbr.js';
 import JSZip from 'jszip';
-import { freeFacultyForDay } from '../services/freeFaculty.js';
+import { freeFacultyForSlot } from '../services/freeFaculty.js';
 import { packFor, mailText } from '../services/mailPack.js';
 import { sendMail, mailConfigured, mailFrom } from '../services/mailer.js';
 import { hasAccess, canViewTimetable, labScope } from '../services/access.js';
@@ -570,19 +570,21 @@ export const exportMailPack = async (req, res, next) => {
   }
 };
 
-// @desc   Planning a leave: the periods a faculty member has on a weekday and who is free in each of them
-// @route  GET /api/timetable/free-faculty?academicYear&semType&firstYear&day=0..5&facultyId (teachers: always their own)
+// @desc   Planning a leave: who is free for one of my periods (all hours of a 2- or 3-hour block together)
+// @route  GET /api/timetable/free-faculty?academicYear&semType&firstYear&day=0..5&period=1..6&facultyId (teachers: always their own)
 export const getFreeFaculty = async (req, res, next) => {
   try {
     if (labScope(req.user)) return deny(res);
     const sc = scope(req.query);
     const day = Number(req.query.day);
+    const period = Number(req.query.period);
     const meta = buildMeta(req.query);
-    if (!Number.isInteger(day) || day < 0 || day >= meta.days.length) return res.status(400).json({ success: false, message: 'day must be a weekday number' });
+    if (!Number.isInteger(day) || day < 0 || day >= meta.days.length || !meta.periods.some((p) => p.n === period)) return res.status(400).json({ success: false, message: 'day and period are needed' });
     const meId = isTeacher(req) ? String(req.user._id) : String(req.query.facultyId || req.user._id);
     const [slots, faculty] = await Promise.all([loadScope(sc), orderedFaculty('fullName department')]);
-    const data = freeFacultyForDay({ slots, faculty: faculty.filter((f) => f.group === 'it'), meId, day, periods: meta.periods.map((p) => p.n) });
-    res.json({ success: true, data: { day: meta.days[day], periods: data } });
+    const data = freeFacultyForSlot({ slots, faculty: faculty.filter((f) => f.group === 'it'), meId, day, period });
+    if (!data) return res.status(404).json({ success: false, message: 'You have no class in that period' });
+    res.json({ success: true, data: { day: meta.days[day], ...data } });
   } catch (e) {
     next(e);
   }
