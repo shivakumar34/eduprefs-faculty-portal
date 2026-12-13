@@ -120,7 +120,9 @@ function sitGrid({ slots, semKey, section, room }) {
   }
   const text = (list) => list.map((e) => (e.room ? `${e.text}\n${e.room}` : e.text)).join('\n');
   // one line of spans per day: neighbouring periods (not across lunch) with the same text are merged
-  return cells.map((day) => {
+  // Days without any period (e.g. a final-year class that has only three days of lessons) are left out.
+  return cells.flatMap((day, d) => {
+    if (day.every((c) => !c.length)) return [];
     const out = [];
     for (let p = 0; p < 6; p++) {
       const t = text(day[p]);
@@ -129,7 +131,7 @@ function sitGrid({ slots, semKey, section, room }) {
       if (prev && t && prev.text === t && prev.p + prev.span === p && sameSide) prev.span += 1;
       else out.push({ p, span: 1, text: t, items: day[p] });
     }
-    return out;
+    return [{ day: d, spans: out }];
   });
 }
 

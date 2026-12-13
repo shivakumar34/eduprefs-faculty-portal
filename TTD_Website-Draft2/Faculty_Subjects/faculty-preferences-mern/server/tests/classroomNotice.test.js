@@ -43,7 +43,7 @@ test('electives: sections with the same rooms are one line, different rooms by d
 
 test('where to sit: own room is not repeated, other rooms are, labs merge, tentative shows every room', () => {
   const it1 = model.sit.find((s) => s.section === 'IT-1');
-  const cell = (s, d, p) => s.grid[d].find((x) => x.p <= p && p < x.p + x.span);
+  const cell = (s, d, p) => s.grid.find((g) => g.day === d).spans.find((x) => x.p <= p && p < x.p + x.span);
   assert.equal(cell(it1, 3, 1).text, 'DAA'); // period 2
   assert.equal(cell(it1, 3, 2).text, 'DAA\nL-310'); // period 3, another room
   const lab = cell(it1, 1, 3); // periods 4-6 of Tuesday: one merged lab cell
@@ -79,4 +79,9 @@ test('electives of the scheme without periods are reported, and listed with TBA 
   const all = noticeModel({ classes, slots, rooms, semType: 'Even', academicYear: '2026-2027', scheme, includeAll: true });
   const sub = all.electives[0].subjects.find((x) => x.name.includes('22PES06'));
   assert.deepEqual(sub.groups[0].rows, [{ when: 'Not allotted yet', room: 'TBA' }]);
+});
+
+test('days without any period are left out of the seating grid', () => {
+  const it1 = model.sit.find((s) => s.section === 'IT-1');
+  assert.deepEqual(it1.grid.map((g) => g.day), [0, 1, 2, 3, 4]); // Saturday has no period
 });
