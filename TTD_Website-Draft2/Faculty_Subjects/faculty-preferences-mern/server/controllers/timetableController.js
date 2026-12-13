@@ -1,5 +1,7 @@
 import { subjectAbbr } from '../services/subjectAbbr.js';
 import JSZip from 'jszip';
+import { packFor, mailText } from '../services/mailPack.js';
+import { sendMail, mailConfigured, mailFrom } from '../services/mailer.js';
 import { hasAccess, canViewTimetable, labScope } from '../services/access.js';
 import { workloadOf } from '../services/timetableLayout.js';
 import { findCourse, courseList, inferCourse, schemeFor } from '../services/timetableScheme.js';
@@ -563,6 +565,57 @@ export const exportMailPack = async (req, res, next) => {
     res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition');
     res.send(buffer);
   } catch (e) {
+    next(e);
+  }
+};
+
+// ---- Mail the timetables to the faculty --------------------------------------------------------
+// @route GET /api/timetable/mail/status
+export const mailStatus = (req, res) => res.json({ success: true, data: { configured: mailConfigured(), from: mailFrom() } });
+
+// @route GET /api/timetable/mail/recipients?academicYear&semType&firstYear=1&mode=own|combined
+export const mailRecipients = async (req, res, next) => {
+  try {
+    const sc = scope(req.query);
+    const mode = req.query.mode === 'combined' ? 'combined' : 'own';
+    const classes = classesFor(sc.semType, wantFirstYear(req.query));
+    const [slots, settings, faculty] = await Promise.all([loadScope(sc), loadSettings(sc), orderedFaculty('fullName email department')]);
+    const data = faculty.filter((f) => f.group === 'it').map((f) => {
+      const pack = packFor({ user: f, slots, settings, classes, mode });
+      const mine = slots.some((s) => (s.faculty || []).some((x) => String(x?._id || x) === String(f._id)));
+      return { id: String(f._id), fullName: f.fullName, email: f.email || '', hasPeriods: mine, files: pack.length };
+    });
+    res.json({ success: true, data });
+  } catch (e) {
+    next(e);
+  }
+};
+
+// @desc   Mail one faculty member (or a test address) their timetable PDFs. The page calls this once per person.
+// @route  POST /api/timetable/mail/send  body: { academicYear, semType, firstYear, sign, mode, facultyId, testTo, subject, message }
+export const mailSend = async (req, res, next) => {
+  try {
+    const b = req.body || {};
+    const q = { academicYear: b.academicYear, semType: b.semType, firstYear: b.firstYear ? '1' : '0' };
+    const sc = scope(q);
+    const mode = b.mode === 'combined' ? 'combined' : 'own';
+    const [slots, faculty, settings] = await Promise.all([loadScope(sc), orderedFaculty('fullName phone email department'), loadSettings(sc)]);
+    const who = faculty.find((f) => String(f._id) === String(b.facultyId));
+    if (!who) return res.status(404).json({ success: false, message: 'Faculty not found' });
+    const to = String(b.testTo || who.email || '').trim();
+    if (!/^\S+@\S+\.\S+$/.test(to)) return res.status(400).json({ success: false, message: `${who.fullName}: no valid email address` });
+    const meta = buildMeta(q);
+    const base = { meta, slots, faculty, settings, sign: b.sign !== false };
+    const attachments = [];
+    for (const o of packFor({ user: who, slots, settings, classes: meta.classes, mode })) {
+      const opts = { ...base, ...o };
+      attachments.push({ filename: `${timetableFileBase({ ...opts, facultyName: who.fullName })}.pdf`, content: await buildTimetablePdf(opts), contentType: 'application/pdf' });
+    }
+    const subject = String(b.subject || '').trim() || `Timetable ${sc.academicYear} ${sc.semType} semester - Dept. of IT`;
+    await sendMail({ to, subject: b.testTo ? `[TEST] ${subject}` : subject, text: mailText(who.fullName, b.message), attachments, replyTo: req.user?.email });
+    res.json({ success: true, data: { to, files: attachments.length } });
+  } catch (e) {
+    if (/SMTP|Invalid login|ECONN|EAUTH|ETIMEDOUT|Greeting/i.test(String(e.message))) return res.status(502).json({ success: false, message: `Mail server: ${e.message}` });
     next(e);
   }
 };
