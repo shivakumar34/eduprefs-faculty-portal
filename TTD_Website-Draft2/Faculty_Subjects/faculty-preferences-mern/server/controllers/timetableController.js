@@ -1,7 +1,7 @@
 import { subjectAbbr } from '../services/subjectAbbr.js';
 import { hasAccess, canViewTimetable, labScope } from '../services/access.js';
 import { workloadOf } from '../services/timetableLayout.js';
-import { findCourse, courseList, inferCourse } from '../services/timetableScheme.js';
+import { findCourse, courseList, inferCourse, schemeFor } from '../services/timetableScheme.js';
 import { sameName } from '../services/timetableAccess.js';
 import { myClassKeys, visibleSlots, restrictClasses } from '../services/timetableAccess.js';
 import crypto from 'crypto';
@@ -843,7 +843,7 @@ const noticeFor = async (q) => {
   const sc = scope(q);
   const [slots, settings] = await Promise.all([loadScope(sc), loadSettings(sc)]);
   const rooms = Object.fromEntries((settings.classes || []).filter((c) => c.room).map((c) => [`${c.semKey}|${c.section}`, c.room]));
-  return { sc, settings, model: noticeModel({ classes: CLASSES[sc.semType], slots, rooms, semType: sc.semType, academicYear: sc.academicYear, wef: settings.wef }) };
+  return { sc, settings, model: noticeModel({ classes: CLASSES[sc.semType], slots, rooms, semType: sc.semType, academicYear: sc.academicYear, wef: settings.wef, scheme: schemeFor, includeAll: q.all === '1' }) };
 };
 
 // @route GET /api/timetable/classroom-notice?academicYear&semType   (preview for the page)
@@ -851,7 +851,7 @@ export const getClassroomNotice = async (req, res, next) => {
   try {
     if (labScope(req.user)) return deny(res);
     const { model, settings } = await noticeFor(req.query);
-    res.json({ success: true, data: { title: model.title, wef: model.wef, sections: model.sections, electives: model.electives, tentative: model.sit.filter((s) => s.tentative).map((s) => s.label), signatures: { ttIncharge: !!settings.signatures?.ttIncharge, ttIncharge2: !!settings.signatures?.ttIncharge2, hod: !!settings.signatures?.hod } } });
+    res.json({ success: true, data: { title: model.title, wef: model.wef, sections: model.sections, electives: model.electives, missingElectives: model.missingElectives.map(({ label, name, code }) => ({ label, name, code })), tentative: model.sit.filter((s) => s.tentative).map((s) => s.label), signatures: { ttIncharge: !!settings.signatures?.ttIncharge, ttIncharge2: !!settings.signatures?.ttIncharge2, hod: !!settings.signatures?.hod } } });
   } catch (e) {
     next(e);
   }

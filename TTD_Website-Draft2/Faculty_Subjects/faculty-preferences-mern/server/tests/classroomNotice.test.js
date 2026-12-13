@@ -66,3 +66,17 @@ test('PDF, Word and Excel are produced', async () => {
   assert.deepEqual(wb.worksheets.map((w) => w.name), ['Class Rooms', 'Elective Rooms', 'VIII IT-1', 'VIII IT-2', 'VIII IT-3']);
   assert.equal(wb.getWorksheet('Class Rooms').getCell(9, 3).value, 'Tentative (see last sheet)');
 });
+
+test('electives of the scheme without periods are reported, and listed with TBA when asked', () => {
+  const scheme = () => ({ courses: [
+    { code: '22CEO02', name: 'Disaster Risk Reduction', abbr: 'DRRM', type: 'oe', group: 'OE-3' },
+    { code: '22PES06', name: 'Principles of Entrepreneurship', abbr: 'PES', type: 'oe', group: 'OE-3' },
+    { code: '22MTC15', name: 'Probability', abbr: 'PQT', type: 'core' },
+  ] });
+  const m = noticeModel({ classes, slots, rooms, semType: 'Even', academicYear: '2026-2027', scheme });
+  assert.deepEqual(m.missingElectives.map((x) => x.code), ['22PES06']);
+  assert.equal(m.electives[0].subjects.length, 1);
+  const all = noticeModel({ classes, slots, rooms, semType: 'Even', academicYear: '2026-2027', scheme, includeAll: true });
+  const sub = all.electives[0].subjects.find((x) => x.name.includes('22PES06'));
+  assert.deepEqual(sub.groups[0].rows, [{ when: 'Not allotted yet', room: 'TBA' }]);
+});

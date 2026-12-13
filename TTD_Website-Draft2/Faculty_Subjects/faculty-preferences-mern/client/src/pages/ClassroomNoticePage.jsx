@@ -17,6 +17,7 @@ export default function ClassroomNoticePage() {
     try { return JSON.parse(localStorage.getItem('tt-term')) || { academicYear: '', semType: '' }; } catch { return { academicYear: '', semType: '' }; }
   });
   const [data, setData] = useState(null);
+  const [all, setAll] = useState(false); // also list scheme electives that have no periods yet
   const [signs, setSigns] = useState(() => {
     try { return JSON.parse(localStorage.getItem('cn-signs')) || { tt1: true, tt2: true, hod: true }; } catch { return { tt1: true, tt2: true, hod: true }; }
   });
@@ -29,8 +30,8 @@ export default function ClassroomNoticePage() {
   useEffect(() => {
     if (!sel.academicYear || !sel.semType) return;
     setData(null);
-    api.get('/timetable/classroom-notice', { params: sel }).then((r) => setData(r.data.data)).catch(() => setData({ error: true }));
-  }, [sel.academicYear, sel.semType]);
+    api.get('/timetable/classroom-notice', { params: { ...sel, all: all ? 1 : 0 } }).then((r) => setData(r.data.data)).catch(() => setData({ error: true }));
+  }, [sel.academicYear, sel.semType, all]);
 
   const change = (v) => {
     setSel(v);
@@ -45,7 +46,7 @@ export default function ClassroomNoticePage() {
   const download = async (format) => {
     try {
       const picked = ['tt1', 'tt2', 'hod'].filter((k) => signs[k]).join(',');
-      const res = await api.get('/timetable/classroom-notice/export', { params: { ...sel, format, signs: picked }, responseType: 'blob' });
+      const res = await api.get('/timetable/classroom-notice/export', { params: { ...sel, format, signs: picked, all: all ? 1 : 0 }, responseType: 'blob' });
       const url = URL.createObjectURL(res.data);
       const a = document.createElement('a');
       a.href = url;
@@ -90,12 +91,20 @@ export default function ClassroomNoticePage() {
                 </label>
               ))}
             </div>
+            <label className="flex items-center gap-1.5 text-sm">
+              <input type="checkbox" checked={all} onChange={() => setAll(!all)} /> Also list the electives of the scheme that have no period yet (room shows TBA)
+            </label>
             <div className="flex flex-wrap gap-2">
               <Button size="sm" onClick={() => download('pdf')} disabled={!loaded}><Download className="w-4 h-4 mr-1" /> PDF (to send)</Button>
               <Button size="sm" variant="outline" onClick={() => download('docx')} disabled={!loaded}><Download className="w-4 h-4 mr-1" /> Word</Button>
               <Button size="sm" variant="outline" onClick={() => download('xlsx')} disabled={!loaded}><Download className="w-4 h-4 mr-1" /> Excel</Button>
             </div>
             {data?.error && <p className="text-sm text-destructive">Could not load this term.</p>}
+            {loaded && !all && data.missingElectives?.length > 0 && (
+              <p className="text-sm text-amber-700">
+                Not in the notice because they have no period in the class timetables: {data.missingElectives.map((m) => `${m.name} (${m.label})`).join('; ')}. Tick the box above to list them with room TBA.
+              </p>
+            )}
             {loaded && noRoom.length > 0 && (
               <p className="text-sm text-amber-700">
                 No fixed room: {noRoom.map((s) => s.label).join(', ')}. {noRoom.length > 1 ? 'They are' : 'It is'} printed as tentative with the room of every period on the last pages. Give each of its periods a room in the timetable.

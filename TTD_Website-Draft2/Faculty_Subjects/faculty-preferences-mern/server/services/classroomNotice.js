@@ -46,11 +46,14 @@ function whenRows(entries) {
   return [...byDay].map(([d, r]) => ({ when: DAY_NAMES[d], room: [...r].join(' / ') }));
 }
 
-function electiveTypes({ be, slots, rooms }) {
+function electiveTypes({ be, slots, rooms, scheme, includeAll }) {
   const secsOf = new Map(be.map((c) => [c.semKey, c.sections]));
   const subjects = new Map(); // `${semKey}|${group}|${subjectKey}` -> { semKey, group, name, perSection }
+  const seen = new Set(); // codes and titles of the electives that have periods
   for (const s of slots) {
     if (s.kind !== 'elective' || !secsOf.has(s.semKey) || s.day < 0 || s.day > 5) continue;
+    seen.add(`${s.semKey}|${(s.courseCode || '').toUpperCase()}`);
+    seen.add(`${s.semKey}|${clean(s.title).toUpperCase()}`);
     const key = `${s.semKey}|${clean(s.group)}|${s.courseCode || clean(s.title)}`;
     if (!subjects.has(key)) {
       const name = clean(s.courseName || s.title);
@@ -79,9 +82,25 @@ function electiveTypes({ be, slots, rooms }) {
     if (!types.has(tk)) types.set(tk, { semKey: sub.semKey, group: sub.group, label: groupLabel(sub.semKey, sub.group), subjects: [] });
     types.get(tk).subjects.push({ name: sub.name, groups });
   }
-  return [...types.values()]
+  // Electives of the scheme that have no period in the class timetable yet
+  const missing = [];
+  for (const c of be) {
+    for (const co of scheme?.(c.semKey)?.courses || []) {
+      if (!['pe', 'oe'].includes(co.type)) continue;
+      if (seen.has(`${c.semKey}|${String(co.code).toUpperCase()}`) || seen.has(`${c.semKey}|${clean(co.abbr).toUpperCase()}`) || seen.has(`${c.semKey}|${clean(co.name).toUpperCase()}`)) continue;
+      missing.push({ semKey: c.semKey, group: co.group || '', label: groupLabel(c.semKey, co.group), name: co.name, code: co.code, sections: c.sections });
+    }
+  }
+  if (includeAll) {
+    for (const m of missing) {
+      const tk = `${m.semKey}|${m.group}`;
+      if (!types.has(tk)) types.set(tk, { semKey: m.semKey, group: m.group, label: m.label, subjects: [] });
+      types.get(tk).subjects.push({ name: `${m.name}\n(${m.code})`, groups: [{ title: 'SECTION-1', text: sectionsText(m.semKey, m.sections), rows: [{ when: 'Not allotted yet', room: 'TBA' }] }] });
+    }
+  }
+  return { missing, list: [...types.values()]
     .sort((a, b) => semNo(b.semKey) - semNo(a.semKey) || a.group.localeCompare(b.group, undefined, { numeric: true }))
-    .map((t) => ({ ...t, subjects: t.subjects.sort((a, b) => a.name.localeCompare(b.name)) }));
+    .map((t) => ({ ...t, subjects: t.subjects.sort((a, b) => a.name.localeCompare(b.name)) })) };
 }
 
 // Day x period grid of one section: each cell is a list of { text, room } (several for batches)
@@ -114,7 +133,7 @@ function sitGrid({ slots, semKey, section, room }) {
   });
 }
 
-export function noticeModel({ classes, slots, rooms, semType, academicYear, wef }) {
+export function noticeModel({ classes, slots, rooms, semType, academicYear, wef, scheme, includeAll = false }) {
   const be = classes.filter((c) => !String(c.semKey).startsWith('M.Tech'));
   const sections = [];
   for (const c of [...be].sort((a, b) => semNo(a.semKey) - semNo(b.semKey))) {
@@ -123,6 +142,7 @@ export function noticeModel({ classes, slots, rooms, semType, academicYear, wef 
       sections.push({ semKey: c.semKey, section: sec, label: `BE-${c.semKey} SEM ${sec}`, room, tentative: isTentative(room) });
     }
   }
+  const el = electiveTypes({ be, slots, rooms, scheme, includeAll });
   const sit = [...sections.filter((s) => !s.tentative), ...sections.filter((s) => s.tentative)].map((s) => ({
     ...s,
     grid: sitGrid({ slots, semKey: s.semKey, section: s.section, room: s.room }),
@@ -130,7 +150,7 @@ export function noticeModel({ classes, slots, rooms, semType, academicYear, wef 
       ? 'The class room of this section is tentative: sit in the room written in red below each subject.'
       : `All periods are in ${s.room} unless another room is written in red (labs, electives).`,
   }));
-  return { semType, academicYear, wef: wef || '', title: `BE ${String(semType).toUpperCase()} Semester, AY: ${academicYear}`, sections, electives: electiveTypes({ be, slots, rooms }), sit };
+  return { semType, academicYear, wef: wef || '', title: `BE ${String(semType).toUpperCase()} Semester, AY: ${academicYear}`, sections, electives: el.list, missingElectives: el.missing, sit };
 }
 
 // Electives as a flat table (type | subject | section | day | room) with row spans, for Word and Excel
