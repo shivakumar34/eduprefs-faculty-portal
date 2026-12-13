@@ -14,6 +14,8 @@ import { buildTimetableWorkbook, buildTimetablePdf } from '../services/timetable
 import { classOccupancyRows, labOccupancyRows, buildOccupancyWorkbook } from '../services/occupancy.js';
 import { courseBlocks, withCoordinators, buildCoordinatorWorkbook } from '../services/courseCoordinators.js';
 import { workloadRows, buildWorkloadWorkbook, buildWorkloadTemplate, parseWorkloadUpload } from '../services/workloadSheet.js';
+import { noticeModel } from '../services/classroomNotice.js';
+import { buildNoticePdf, buildNoticeDocx, buildNoticeXlsx } from '../services/classroomNoticeFiles.js';
 import { timetableFileBase } from '../services/timetableFileName.js';
 import { buildTimetableDocx } from '../services/timetableDocx.js';
 import Subject from '../models/Subject.js';
@@ -831,6 +833,45 @@ export const exportMasterTimeTable = async (req, res, next) => {
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', `attachment; filename="IT Dept Master Time Table ${sc.academicYear} ${sc.semType.toUpperCase()}.xlsx"`);
     res.send(buffer);
+  } catch (e) {
+    next(e);
+  }
+};
+
+// Class room notice for students: section -> room, elective rooms, and where each section sits in every period.
+const noticeFor = async (q) => {
+  const sc = scope(q);
+  const [slots, settings] = await Promise.all([loadScope(sc), loadSettings(sc)]);
+  const rooms = Object.fromEntries((settings.classes || []).filter((c) => c.room).map((c) => [`${c.semKey}|${c.section}`, c.room]));
+  return { sc, settings, model: noticeModel({ classes: CLASSES[sc.semType], slots, rooms, semType: sc.semType, academicYear: sc.academicYear, wef: settings.wef }) };
+};
+
+// @route GET /api/timetable/classroom-notice?academicYear&semType   (preview for the page)
+export const getClassroomNotice = async (req, res, next) => {
+  try {
+    if (labScope(req.user)) return deny(res);
+    const { model, settings } = await noticeFor(req.query);
+    res.json({ success: true, data: { title: model.title, wef: model.wef, sections: model.sections, electives: model.electives, tentative: model.sit.filter((s) => s.tentative).map((s) => s.label), signatures: { ttIncharge: !!settings.signatures?.ttIncharge, ttIncharge2: !!settings.signatures?.ttIncharge2, hod: !!settings.signatures?.hod } } });
+  } catch (e) {
+    next(e);
+  }
+};
+
+// @route GET /api/timetable/classroom-notice/export?academicYear&semType&format=pdf|docx|xlsx&signs=tt1,tt2,hod
+export const exportClassroomNotice = async (req, res, next) => {
+  try {
+    if (labScope(req.user)) return deny(res);
+    const { sc, settings, model } = await noticeFor(req.query);
+    const format = ['pdf', 'docx', 'xlsx'].includes(req.query.format) ? req.query.format : 'pdf';
+    const signs = new Set(String(req.query.signs ?? 'tt1,tt2,hod').split(',').map((x) => x.trim()));
+    const sg = settings.signatures || {};
+    const signatures = { ttIncharge: signs.has('tt1') ? sg.ttIncharge : '', ttIncharge2: signs.has('tt2') ? sg.ttIncharge2 : '', hod: signs.has('hod') ? sg.hod : '' };
+    const buffer = format === 'pdf' ? await buildNoticePdf(model, { signatures }) : format === 'docx' ? await buildNoticeDocx(model, { signatures }) : await buildNoticeXlsx(model);
+    const types = { pdf: 'application/pdf', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' };
+    res.setHeader('Content-Type', types[format]);
+    res.setHeader('Content-Disposition', `attachment; filename="IT Dept Class Room Allotment ${sc.academicYear} ${sc.semType.toUpperCase()}.${format}"`);
+    res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition');
+    res.send(Buffer.from(buffer));
   } catch (e) {
     next(e);
   }
