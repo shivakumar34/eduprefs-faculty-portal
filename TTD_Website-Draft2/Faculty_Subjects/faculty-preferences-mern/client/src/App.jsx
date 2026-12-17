@@ -16,6 +16,7 @@ import AdminPreferenceFormPage from './pages/admin/AdminPreferenceFormPage';
 import AdminAllocationPage from './pages/admin/AdminAllocationPage';
 import TimetablePage from './pages/TimetablePage';
 import CourseCoordinatorsPage from './pages/CourseCoordinatorsPage';
+import FirstYearLabsPage from './pages/FirstYearLabsPage';
 import ClassroomNoticePage from './pages/ClassroomNoticePage';
 import MailTimetablesPage from './pages/MailTimetablesPage';
 import WorkloadPage from './pages/WorkloadPage';
@@ -144,6 +145,15 @@ function App() {
             element={
               <ProtectedRoute access={['timetable', 'timetableView']}>
                 <CourseCoordinatorsPage />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/first-year-labs"
+            element={
+              <ProtectedRoute access={['timetable', 'timetableView']}>
+                <FirstYearLabsPage />
               </ProtectedRoute>
             }
           />

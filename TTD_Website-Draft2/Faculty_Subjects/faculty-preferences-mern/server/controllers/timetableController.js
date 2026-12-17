@@ -26,6 +26,7 @@ import Subject from '../models/Subject.js';
 import Allocation from '../models/Allocation.js';
 import TimetableFacultyOrder from '../models/TimetableFacultyOrder.js';
 import { orderFaculty, isItFaculty } from '../services/timetableFacultyOrder.js';
+import { FIRST_YEAR_SECTIONS, labsState, cleanLabs, buildFirstYearLabsWorkbook } from '../services/firstYearLabs.js';
 import { isRelieved } from '../services/facultyOrder.js';
 import { planImport, buildTemplate } from '../services/timetableImport.js';
 import { isValidSignature } from '../services/timetableImages.js';
@@ -985,6 +986,48 @@ export const exportClassroomNotice = async (req, res, next) => {
     res.setHeader('Content-Disposition', `attachment; filename="IT Dept Class Room Allotment ${sc.academicYear} ${sc.semType.toUpperCase()}.${format}"`);
     res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition');
     res.send(Buffer.from(buffer));
+  } catch (e) {
+    next(e);
+  }
+};
+
+// ---- first-year lab faculty list (for the Humanities & Sciences department) ------------------------------
+
+// @route GET /api/timetable/first-year-labs?academicYear&semType
+export const getFirstYearLabs = async (req, res, next) => {
+  try {
+    if (labScope(req.user)) return deny(res);
+    const sc = scope(req.query);
+    const [faculty, settings] = await Promise.all([itFaculty(), loadSettings(sc)]);
+    res.json({ success: true, data: { sections: FIRST_YEAR_SECTIONS, faculty: faculty.map((f) => ({ _id: f._id, fullName: f.fullName, phone: f.phone || '', email: f.email || '' })), ...labsState(faculty, settings.firstYearLabs), saved: !!settings.firstYearLabs } });
+  } catch (e) {
+    next(e);
+  }
+};
+
+// @route PUT /api/timetable/first-year-labs  body { academicYear, semType, rows, short }
+export const saveFirstYearLabs = async (req, res, next) => {
+  try {
+    const sc = scope(req.body);
+    const faculty = await itFaculty();
+    const data = cleanLabs(req.body, new Set(faculty.map((f) => String(f._id))));
+    await TimetableSettings.findOneAndUpdate(sc, { $set: { firstYearLabs: data } }, { upsert: true });
+    res.json({ success: true, data });
+  } catch (e) {
+    next(e);
+  }
+};
+
+// @route GET /api/timetable/first-year-labs/export?academicYear&semType
+export const exportFirstYearLabs = async (req, res, next) => {
+  try {
+    if (labScope(req.user)) return deny(res);
+    const sc = scope(req.query);
+    const [faculty, settings] = await Promise.all([itFaculty(), loadSettings(sc)]);
+    const buffer = await buildFirstYearLabsWorkbook({ faculty, state: labsState(faculty, settings.firstYearLabs) });
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="${sc.semType === 'Odd' ? 'I' : 'II'} SEM Faculty List ${sc.academicYear}.xlsx"`);
+    res.send(buffer);
   } catch (e) {
     next(e);
   }

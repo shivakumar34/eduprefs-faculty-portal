@@ -1,0 +1,37 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import ExcelJS from 'exceljs';
+import { labsState, cleanLabs, buildFirstYearLabsWorkbook } from '../services/firstYearLabs.js';
+
+const fac = [
+  { _id: 'g', fullName: 'Dr. G. Sagar', email: 'sagargujjunoori_it@cbit.ac.in', phone: '8985827797' },
+  { _id: 'rv', fullName: 'Mr. R Venkatesh', email: '', phone: '91777 99069' },
+  { _id: 'rsv', fullName: 'Mr. R. Sai Venkat', email: 'saivenkatr_it@cbit.ac.in', phone: '7893286916' },
+  { _id: 'ps', fullName: 'Mrs. Palamakula Swathi', email: 'swathip_it@cbit.ac.in', phone: '8143889941' },
+];
+
+test('starting point comes from the sheet; Venkatesh is not mistaken for Sai Venkat', () => {
+  const s = labsState(fac, undefined);
+  assert.deepEqual(s.rows['IT-1'], ['g', 'rv', 'ps']);
+  assert.equal(s.short.rv, 'RV');
+});
+
+test('saved data wins; unknown ids and duplicates are dropped', () => {
+  const c = cleanLabs({ rows: { 'IT-1': ['g', 'g', 'zzz', 'ps'] }, short: { g: ' GSR ', zzz: 'X' } }, new Set(['g', 'ps']));
+  assert.deepEqual(c.rows['IT-1'], ['g', 'ps']);
+  assert.deepEqual(c.short, { g: 'GSR' });
+  assert.deepEqual(labsState(fac, c).rows['EEE-1'], []);
+});
+
+test('workbook has the sheet layout: title, header, merged section cells, short name: name', async () => {
+  const buf = await buildFirstYearLabsWorkbook({ faculty: fac, state: labsState(fac, undefined) });
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(buf);
+  const ws = wb.getWorksheet('Sheet1');
+  assert.equal(ws.getCell('A1').value, 'Department of Information Technology');
+  assert.equal(ws.getCell('B2').value, 'Short name: Name of the Faculty');
+  assert.equal(ws.getCell('A3').value, 'IT-1');
+  assert.equal(ws.getCell('B3').value, 'GSR: Dr. G. Sagar');
+  assert.equal(ws.getCell('D3').value, 'sagargujjunoori_it@cbit.ac.in');
+  assert.equal(ws.getCell('B4').value, 'RV: Mr. R Venkatesh');
+});

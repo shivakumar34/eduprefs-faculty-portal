@@ -14,6 +14,7 @@ const settingsSchema = new mongoose.Schema(
     // Hours added by hand for the individual timetables: project hours and admin / other load per faculty
     workload: [{ faculty: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, projects: Number, others: Number }],
     // course coordinators: chosen per course ({ key, dept:{faculty,name,email,phone}, college:{name,email,phone} }) and courses added by hand
+    firstYearLabs: mongoose.Schema.Types.Mixed, // { rows: { 'IT-1': [facultyId] }, short: { facultyId: 'GSR' } } list sent to H&S
     courseCoordinators: [mongoose.Schema.Types.Mixed],
     manualCourses: [mongoose.Schema.Types.Mixed],
     workloadExclude: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }], // faculty left out of the workload sheet this term (relieved)
