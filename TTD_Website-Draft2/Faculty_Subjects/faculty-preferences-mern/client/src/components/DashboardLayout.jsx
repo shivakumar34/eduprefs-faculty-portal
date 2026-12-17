@@ -41,6 +41,7 @@ const adminLinks = [
   { href: '/workload', label: 'Workload', icon: BarChart3, area: 'timetable' },
   { href: '/mail-timetables', label: 'Mail Timetables', icon: Mail, area: 'timetable' },
   { href: '/course-coordinators', label: 'Course Coordinators', icon: ClipboardList, area: 'timetable' },
+  { href: '/first-year-labs', label: 'First-year Labs', icon: ClipboardList, area: 'timetable' },
 ];
 
 const teacherLinks = [
@@ -56,6 +57,7 @@ const staffLinks = [
   { href: '/classroom-notice', label: 'Class Room Notice', icon: DoorOpen, area: 'timetableView' },
   { href: '/workload', label: 'Workload', icon: BarChart3, area: 'timetableView' },
   { href: '/course-coordinators', label: 'Course Coordinators', icon: ClipboardList, area: 'timetableView' },
+  { href: '/first-year-labs', label: 'First-year Labs', icon: ClipboardList, area: 'timetableView' },
   { href: '/downloads', label: 'Allocation downloads', icon: ListOrdered, area: 'allocationsView' },
   { href: '/profile', label: 'Profile', icon: User },
 ];

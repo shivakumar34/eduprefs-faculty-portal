@@ -26,6 +26,7 @@ import Subject from '../models/Subject.js';
 import Allocation from '../models/Allocation.js';
 import TimetableFacultyOrder from '../models/TimetableFacultyOrder.js';
 import { orderFaculty, isItFaculty } from '../services/timetableFacultyOrder.js';
+import { FIRST_YEAR_SECTIONS, firstYearFromSlots, labsState, cleanLabs, buildFirstYearLabsWorkbook } from '../services/firstYearLabs.js';
 import { isRelieved } from '../services/facultyOrder.js';
 import { planImport, buildTemplate } from '../services/timetableImport.js';
 import { isValidSignature } from '../services/timetableImages.js';
@@ -64,7 +65,7 @@ const META = {
 
 const CLASSES = {
   Odd: [
-    { semKey: 'I', sections: ['IT-1', 'IT-2', 'IT-3'] }, // first year: the class timetable belongs to Humanities; shown only when asked for
+    { semKey: 'I', sections: ['IT-1', 'IT-2', 'IT-3', 'EEE-1', 'EEE-2', 'BIO-1', 'BIO-2', 'CHEM'] }, // IT plus the service sections (EEE, Biotech, Chemistry) whose labs our faculty take; first year: the class timetable belongs to Humanities; shown only when asked for
     { semKey: 'III', sections: ['IT-1', 'IT-2', 'IT-3'] },
     { semKey: 'V', sections: ['IT-1', 'IT-2', 'IT-3'] },
     { semKey: 'VII', sections: ['IT-1', 'IT-2', 'IT-3'] },
@@ -72,7 +73,7 @@ const CLASSES = {
     { semKey: 'M.Tech III', sections: ['AI&ROB'] },
   ],
   Even: [
-    { semKey: 'II', sections: ['IT-1', 'IT-2', 'IT-3'] },
+    { semKey: 'II', sections: ['IT-1', 'IT-2', 'IT-3', 'EEE-1', 'EEE-2', 'BIO-1', 'BIO-2', 'CHEM'] },
     { semKey: 'IV', sections: ['IT-1', 'IT-2', 'IT-3'] },
     { semKey: 'VI', sections: ['IT-1', 'IT-2', 'IT-3'] },
     { semKey: 'VIII', sections: ['IT-1', 'IT-2', 'IT-3'] },
@@ -985,6 +986,48 @@ export const exportClassroomNotice = async (req, res, next) => {
     res.setHeader('Content-Disposition', `attachment; filename="IT Dept Class Room Allotment ${sc.academicYear} ${sc.semType.toUpperCase()}.${format}"`);
     res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition');
     res.send(Buffer.from(buffer));
+  } catch (e) {
+    next(e);
+  }
+};
+
+// ---- first-year lab faculty list (for the Humanities & Sciences department) ------------------------------
+
+// @route GET /api/timetable/first-year-labs?academicYear&semType
+export const getFirstYearLabs = async (req, res, next) => {
+  try {
+    if (labScope(req.user)) return deny(res);
+    const sc = scope(req.query);
+    const [faculty, settings, slots] = await Promise.all([itFaculty(), loadSettings(sc), loadScope(sc)]);
+    res.json({ success: true, data: { fromTimetable: firstYearFromSlots(slots, FIRST_YEAR_KEY[sc.semType], new Set(faculty.map((f) => String(f._id)))), sections: FIRST_YEAR_SECTIONS, faculty: faculty.map((f) => ({ _id: f._id, fullName: f.fullName, phone: f.phone || '', email: f.email || '' })), ...labsState(faculty, settings.firstYearLabs), saved: !!settings.firstYearLabs } });
+  } catch (e) {
+    next(e);
+  }
+};
+
+// @route PUT /api/timetable/first-year-labs  body { academicYear, semType, rows, short }
+export const saveFirstYearLabs = async (req, res, next) => {
+  try {
+    const sc = scope(req.body);
+    const faculty = await itFaculty();
+    const data = cleanLabs(req.body, new Set(faculty.map((f) => String(f._id))));
+    await TimetableSettings.findOneAndUpdate(sc, { $set: { firstYearLabs: data } }, { upsert: true });
+    res.json({ success: true, data });
+  } catch (e) {
+    next(e);
+  }
+};
+
+// @route GET /api/timetable/first-year-labs/export?academicYear&semType
+export const exportFirstYearLabs = async (req, res, next) => {
+  try {
+    if (labScope(req.user)) return deny(res);
+    const sc = scope(req.query);
+    const [faculty, settings] = await Promise.all([itFaculty(), loadSettings(sc)]);
+    const buffer = await buildFirstYearLabsWorkbook({ faculty, state: labsState(faculty, settings.firstYearLabs) });
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="${sc.semType === 'Odd' ? 'I' : 'II'} SEM Faculty List ${sc.academicYear}.xlsx"`);
+    res.send(buffer);
   } catch (e) {
     next(e);
   }
