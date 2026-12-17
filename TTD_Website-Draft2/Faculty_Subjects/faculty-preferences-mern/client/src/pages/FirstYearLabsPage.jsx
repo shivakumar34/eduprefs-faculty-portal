@@ -8,7 +8,6 @@ import { useAuth } from '../contexts/AuthContext';
 import api from '../utils/api';
 
 const selectCls = 'h-9 rounded-md border border-input bg-background px-2 text-sm';
-const SLOTS = 4;
 
 // First-year lab faculty list for the Humanities & Sciences department: section -> our faculty who take its labs.
 export default function FirstYearLabsPage() {
@@ -31,33 +30,49 @@ export default function FirstYearLabsPage() {
     api.get('/timetable/first-year-labs', { params: sel }).then((r) => setData(r.data.data)).catch(() => toast.error('Could not load'));
   }, [sel.academicYear, sel.semType]);
 
-  const setCell = (sec, i, id) => {
-    setDirty(true);
-    setData((d) => {
-      const list = [...(d.rows[sec] || [])];
-      while (list.length < SLOTS) list.push('');
-      list[i] = id;
-      const short = { ...d.short };
-      if (id && !short[id]) short[id] = initials(d.faculty.find((f) => f._id === id)?.fullName);
-      return { ...d, rows: { ...d.rows, [sec]: list.filter(Boolean) }, short };
-    });
-  };
   const initials = (n = '') => n.replace(/^(Dr|Mr|Mrs|Ms|Prof)\.?\s*/i, '').split(/[\s.]+/).filter(Boolean).map((w) => w[0].toUpperCase()).join('');
-
+  const edit = (fn) => { setDirty(true); setData(fn); };
+  const setRow = (sec, i, patch) =>
+    edit((d) => {
+      const list = (d.rows[sec] || []).map((e) => ({ ...e }));
+      list[i] = { ...list[i], ...patch };
+      const short = { ...d.short };
+      if (patch.id && !short[patch.id]) short[patch.id] = initials(d.faculty.find((f) => f._id === patch.id)?.fullName);
+      return { ...d, rows: { ...d.rows, [sec]: list }, short };
+    });
+  const addRow = (sec) => edit((d) => ({ ...d, rows: { ...d.rows, [sec]: [...(d.rows[sec] || []), { id: '', subject: (d.rows[sec] || []).slice(-1)[0]?.subject || '' }] } }));
+  const delRow = (sec, i) => edit((d) => ({ ...d, rows: { ...d.rows, [sec]: d.rows[sec].filter((_, k) => k !== i) } }));
+  const [newDept, setNewDept] = useState({ name: '', count: 1 });
+  const addDept = () => {
+    const name = newDept.name.trim().toUpperCase().replace(/\s+/g, '-');
+    if (!name) return;
+    const names = Number(newDept.count) > 1 ? Array.from({ length: Number(newDept.count) }, (_, i) => `${name}-${i + 1}`) : [name];
+    edit((d) => {
+      const sections = [...d.sections];
+      const rows = { ...d.rows };
+      names.forEach((n) => { if (!sections.includes(n)) { sections.push(n); rows[n] = []; } });
+      return { ...d, sections, rows };
+    });
+    setNewDept({ name: '', count: 1 });
+  };
+  const delSection = (sec) => edit((d) => { const rows = { ...d.rows }; delete rows[sec]; return { ...d, sections: d.sections.filter((x) => x !== sec), rows }; });
   const fillFromTimetable = () => {
     const t = data.fromTimetable || {};
-    if (!Object.keys(t).length) return toast.info('No first-year lab periods with faculty in the timetable yet');
-    setDirty(true);
-    setData((d) => {
+    if (!Object.keys(t).length) return toast.info('No first-year lab periods with faculty in the timetable yet (tick "Include first year" there and enter the labs)');
+    edit((d) => {
       const short = { ...d.short };
-      Object.values(t).flat().forEach((id) => { if (!short[id]) short[id] = initials(d.faculty.find((f) => f._id === id)?.fullName); });
-      return { ...d, rows: { ...d.rows, ...Object.fromEntries(Object.entries(t).map(([k, v]) => [k, v.slice(0, SLOTS)])) }, short };
+      const sections = [...d.sections];
+      Object.entries(t).forEach(([sec, list]) => {
+        if (!sections.includes(sec)) sections.push(sec);
+        list.forEach((e) => { if (!short[e.id]) short[e.id] = initials(d.faculty.find((f) => f._id === e.id)?.fullName); });
+      });
+      return { ...d, sections, rows: { ...d.rows, ...t }, short };
     });
     toast.success('Filled from the timetable. Check and press Save.');
   };
   const save = async () => {
     try {
-      await api.put('/timetable/first-year-labs', { ...sel, rows: data.rows, short: data.short });
+      await api.put('/timetable/first-year-labs', { ...sel, sections: data.sections, rows: data.rows, short: data.short });
       setDirty(false);
       toast.success('Saved');
     } catch {
@@ -81,7 +96,7 @@ export default function FirstYearLabsPage() {
 
   const used = (id) => (data?.faculty || []).find((f) => f._id === id);
   const shortOf = (id) => data.short[id] ?? initials(used(id)?.fullName);
-  const ids = data ? [...new Set(Object.values(data.rows).flat())] : [];
+  const ids = data ? [...new Set(Object.values(data.rows).flat().map((e) => e.id).filter(Boolean))] : [];
 
   return (
     <DashboardLayout>
@@ -99,34 +114,56 @@ export default function FirstYearLabsPage() {
         <Card>
           <CardHeader>
             <CardTitle className="text-base">List for the H&amp;S department</CardTitle>
-            <CardDescription>Pick the faculty who take the labs of each first-year section (up to {SLOTS}). Their mail and phone come from their accounts. The Excel has the same layout as the I SEM Faculty List.</CardDescription>
+            <CardDescription>For each first-year section add the subject and the faculty who take that lab (a section can have several subjects). Add other departments below. Their mail and phone come from their accounts. The Excel has the same layout as the I SEM Faculty List.</CardDescription>
           </CardHeader>
           <CardContent>
             {!data ? <p className="text-sm text-muted-foreground">Loading…</p> : (
-              <div className="overflow-x-auto">
-                <table className="text-sm border-collapse w-full min-w-[720px]">
-                  <thead><tr className="bg-muted"><th className="border p-2 w-20">Section</th>{Array.from({ length: SLOTS }, (_, i) => <th key={i} className="border p-2">Faculty {i + 1}</th>)}</tr></thead>
-                  <tbody>
-                    {data.sections.map((sec) => (
-                      <tr key={sec}>
-                        <td className="border p-2 font-semibold text-center">{sec}</td>
-                        {Array.from({ length: SLOTS }, (_, i) => {
-                          const id = data.rows[sec]?.[i] || '';
+              <div className="space-y-3">
+                <datalist id="fy-subjects">{(data.hints || []).map((h) => <option key={h} value={h} />)}</datalist>
+                <div className="overflow-x-auto">
+                  <table className="text-sm border-collapse w-full min-w-[640px]">
+                    <thead><tr className="bg-muted"><th className="border p-2 w-24">Section</th><th className="border p-2">Subject</th><th className="border p-2">Faculty</th>{canEdit && <th className="border p-2 w-10" />}</tr></thead>
+                    <tbody>
+                      {data.sections.map((sec) => {
+                        const list = data.rows[sec] || [];
+                        const n = Math.max(list.length, 1);
+                        return Array.from({ length: n }, (_, i) => {
+                          const e = list[i];
                           return (
-                            <td key={i} className="border p-1">
-                              {canEdit ? (
-                                <select className={selectCls + ' w-full text-xs'} value={id} onChange={(e) => setCell(sec, i, e.target.value)}>
-                                  <option value="">—</option>
-                                  {data.faculty.map((f) => <option key={f._id} value={f._id}>{f.fullName}</option>)}
-                                </select>
-                              ) : id ? <span className="text-xs">{shortOf(id)}: {used(id)?.fullName}</span> : null}
-                            </td>
+                            <tr key={sec + i}>
+                              {i === 0 && (
+                                <td rowSpan={n + (canEdit ? 1 : 0)} className="border p-2 font-semibold text-center align-top">
+                                  {sec}
+                                  {canEdit && <button className="block mx-auto text-[11px] text-red-600 mt-1" onClick={() => confirm(`Remove ${sec} from the list?`) && delSection(sec)}>remove</button>}
+                                </td>
+                              )}
+                              <td className="border p-1">
+                                {canEdit ? <input list="fy-subjects" className={selectCls + ' w-full text-xs'} placeholder="Subject" value={e?.subject || ''} disabled={!e} onChange={(ev) => setRow(sec, i, { subject: ev.target.value })} /> : <span className="text-xs">{e?.subject}</span>}
+                              </td>
+                              <td className="border p-1">
+                                {canEdit ? (
+                                  <select className={selectCls + ' w-full text-xs'} value={e?.id || ''} disabled={!e} onChange={(ev) => setRow(sec, i, { id: ev.target.value })}>
+                                    <option value="">—</option>
+                                    {data.faculty.map((f) => <option key={f._id} value={f._id}>{f.fullName}</option>)}
+                                  </select>
+                                ) : e?.id ? <span className="text-xs">{shortOf(e.id)}: {used(e.id)?.fullName}</span> : null}
+                              </td>
+                              {canEdit && <td className="border p-1 text-center">{e && <button className="text-red-600" title="Remove this row" onClick={() => delRow(sec, i)}>✕</button>}</td>}
+                            </tr>
                           );
-                        })}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                        }).concat(canEdit ? [<tr key={sec + 'add'}><td colSpan={3} className="border p-1"><button className="text-xs text-primary underline" onClick={() => addRow(sec)}>+ add faculty / subject to {sec}</button></td></tr>] : []);
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+                {canEdit && (
+                  <div className="flex flex-wrap items-center gap-2 text-sm">
+                    <span className="font-medium">Add a department:</span>
+                    <input className={selectCls + ' w-32'} placeholder="e.g. CIVIL, MECH" value={newDept.name} onChange={(e) => setNewDept({ ...newDept, name: e.target.value })} />
+                    <label className="flex items-center gap-1 text-xs">sections <input type="number" min="1" max="8" className={selectCls + ' w-16'} value={newDept.count} onChange={(e) => setNewDept({ ...newDept, count: e.target.value })} /></label>
+                    <Button size="sm" variant="outline" onClick={addDept}>Add</Button>
+                  </div>
+                )}
               </div>
             )}
           </CardContent>
