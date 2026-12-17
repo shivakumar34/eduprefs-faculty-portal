@@ -26,7 +26,7 @@ import Subject from '../models/Subject.js';
 import Allocation from '../models/Allocation.js';
 import TimetableFacultyOrder from '../models/TimetableFacultyOrder.js';
 import { orderFaculty, isItFaculty } from '../services/timetableFacultyOrder.js';
-import { FIRST_YEAR_SECTIONS, firstYearFromSlots, labsState, cleanLabs, buildFirstYearLabsWorkbook } from '../services/firstYearLabs.js';
+import { SUBJECT_HINTS, firstYearFromSlots, labsState, cleanLabs, buildFirstYearLabsWorkbook } from '../services/firstYearLabs.js';
 import { isRelieved } from '../services/facultyOrder.js';
 import { planImport, buildTemplate } from '../services/timetableImport.js';
 import { isValidSignature } from '../services/timetableImages.js';
@@ -65,7 +65,7 @@ const META = {
 
 const CLASSES = {
   Odd: [
-    { semKey: 'I', sections: ['IT-1', 'IT-2', 'IT-3', 'EEE-1', 'EEE-2', 'BIO-1', 'BIO-2', 'CHEM'] }, // IT plus the service sections (EEE, Biotech, Chemistry) whose labs our faculty take; first year: the class timetable belongs to Humanities; shown only when asked for
+    { semKey: 'I', sections: ['IT-1', 'IT-2', 'IT-3', 'EEE-1', 'EEE-2', 'BIO-1', 'BIO-2', 'CHEM', 'CIVIL'] }, // IT plus the service sections (EEE, Biotech, Chemistry) whose labs our faculty take; first year: the class timetable belongs to Humanities; shown only when asked for
     { semKey: 'III', sections: ['IT-1', 'IT-2', 'IT-3'] },
     { semKey: 'V', sections: ['IT-1', 'IT-2', 'IT-3'] },
     { semKey: 'VII', sections: ['IT-1', 'IT-2', 'IT-3'] },
@@ -73,7 +73,7 @@ const CLASSES = {
     { semKey: 'M.Tech III', sections: ['AI&ROB'] },
   ],
   Even: [
-    { semKey: 'II', sections: ['IT-1', 'IT-2', 'IT-3', 'EEE-1', 'EEE-2', 'BIO-1', 'BIO-2', 'CHEM'] },
+    { semKey: 'II', sections: ['IT-1', 'IT-2', 'IT-3', 'EEE-1', 'EEE-2', 'BIO-1', 'BIO-2', 'CHEM', 'CIVIL'] },
     { semKey: 'IV', sections: ['IT-1', 'IT-2', 'IT-3'] },
     { semKey: 'VI', sections: ['IT-1', 'IT-2', 'IT-3'] },
     { semKey: 'VIII', sections: ['IT-1', 'IT-2', 'IT-3'] },
@@ -409,6 +409,7 @@ const loadSettings = async (sc) => {
       workloadExclude: saved.workloadExclude || [],
       courseCoordinators: saved.courseCoordinators || [],
       manualCourses: saved.manualCourses || [],
+      firstYearLabs: saved.firstYearLabs,
       labs: withDefaultLabs(saved.labs || []),
     };
   }
@@ -999,7 +1000,7 @@ export const getFirstYearLabs = async (req, res, next) => {
     if (labScope(req.user)) return deny(res);
     const sc = scope(req.query);
     const [faculty, settings, slots] = await Promise.all([itFaculty(), loadSettings(sc), loadScope(sc)]);
-    res.json({ success: true, data: { fromTimetable: firstYearFromSlots(slots, FIRST_YEAR_KEY[sc.semType], new Set(faculty.map((f) => String(f._id)))), sections: FIRST_YEAR_SECTIONS, faculty: faculty.map((f) => ({ _id: f._id, fullName: f.fullName, phone: f.phone || '', email: f.email || '' })), ...labsState(faculty, settings.firstYearLabs), saved: !!settings.firstYearLabs } });
+    res.json({ success: true, data: { fromTimetable: firstYearFromSlots(slots, FIRST_YEAR_KEY[sc.semType], new Set(faculty.map((f) => String(f._id)))), hints: SUBJECT_HINTS, faculty: faculty.map((f) => ({ _id: f._id, fullName: f.fullName, phone: f.phone || '', email: f.email || '' })), ...labsState(faculty, settings.firstYearLabs), saved: !!settings.firstYearLabs } });
   } catch (e) {
     next(e);
   }
