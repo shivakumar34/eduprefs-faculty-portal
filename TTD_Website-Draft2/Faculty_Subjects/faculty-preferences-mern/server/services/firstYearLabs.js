@@ -93,3 +93,18 @@ export async function buildFirstYearLabsWorkbook({ faculty, state }) {
   }
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
+
+// Faculty already put into the first-year (service department) lab slots of the timetable, per section.
+export function firstYearFromSlots(slots, semKey, validIds) {
+  const out = {};
+  for (const s of slots) {
+    if (s.semKey !== semKey || s.kind !== 'lab' || !FIRST_YEAR_SECTIONS.includes(s.section)) continue;
+    for (const f of s.faculty || []) {
+      const id = String(f?._id || f);
+      if (!validIds.has(id)) continue;
+      const list = (out[s.section] ||= []);
+      if (!list.includes(id)) list.push(id);
+    }
+  }
+  return out;
+}

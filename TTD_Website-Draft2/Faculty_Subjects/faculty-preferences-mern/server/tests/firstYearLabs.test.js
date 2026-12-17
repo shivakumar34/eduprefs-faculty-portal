@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import ExcelJS from 'exceljs';
-import { labsState, cleanLabs, buildFirstYearLabsWorkbook } from '../services/firstYearLabs.js';
+import { firstYearFromSlots, labsState, cleanLabs, buildFirstYearLabsWorkbook } from '../services/firstYearLabs.js';
 
 const fac = [
   { _id: 'g', fullName: 'Dr. G. Sagar', email: 'sagargujjunoori_it@cbit.ac.in', phone: '8985827797' },
@@ -34,4 +34,15 @@ test('workbook has the sheet layout: title, header, merged section cells, short 
   assert.equal(ws.getCell('B3').value, 'GSR: Dr. G. Sagar');
   assert.equal(ws.getCell('D3').value, 'sagargujjunoori_it@cbit.ac.in');
   assert.equal(ws.getCell('B4').value, 'RV: Mr. R Venkatesh');
+});
+
+test('faculty of first-year lab slots are collected per section; other terms and theory are ignored', () => {
+  const slots = [
+    { semKey: 'I', kind: 'lab', section: 'EEE-1', faculty: [{ _id: 'g' }, { _id: 'ps' }] },
+    { semKey: 'I', kind: 'lab', section: 'EEE-1', faculty: [{ _id: 'g' }] },
+    { semKey: 'I', kind: 'theory', section: 'IT-1', faculty: [{ _id: 'g' }] },
+    { semKey: 'III', kind: 'lab', section: 'IT-1', faculty: [{ _id: 'g' }] },
+    { semKey: 'I', kind: 'lab', section: 'CHEM', faculty: [{ _id: 'outsider' }] },
+  ];
+  assert.deepEqual(firstYearFromSlots(slots, 'I', new Set(['g', 'ps'])), { 'EEE-1': ['g', 'ps'] });
 });

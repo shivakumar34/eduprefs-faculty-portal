@@ -44,6 +44,17 @@ export default function FirstYearLabsPage() {
   };
   const initials = (n = '') => n.replace(/^(Dr|Mr|Mrs|Ms|Prof)\.?\s*/i, '').split(/[\s.]+/).filter(Boolean).map((w) => w[0].toUpperCase()).join('');
 
+  const fillFromTimetable = () => {
+    const t = data.fromTimetable || {};
+    if (!Object.keys(t).length) return toast.info('No first-year lab periods with faculty in the timetable yet');
+    setDirty(true);
+    setData((d) => {
+      const short = { ...d.short };
+      Object.values(t).flat().forEach((id) => { if (!short[id]) short[id] = initials(d.faculty.find((f) => f._id === id)?.fullName); });
+      return { ...d, rows: { ...d.rows, ...Object.fromEntries(Object.entries(t).map(([k, v]) => [k, v.slice(0, SLOTS)])) }, short };
+    });
+    toast.success('Filled from the timetable. Check and press Save.');
+  };
   const save = async () => {
     try {
       await api.put('/timetable/first-year-labs', { ...sel, rows: data.rows, short: data.short });
@@ -82,6 +93,7 @@ export default function FirstYearLabsPage() {
             <option value="Even">Even semester</option>
           </select>
           {canEdit && <Button size="sm" onClick={save} disabled={!dirty}><Save className="w-4 h-4 mr-1" /> Save</Button>}
+          {canEdit && <Button variant="outline" size="sm" onClick={fillFromTimetable} title="Take the faculty from the first-year lab periods entered in the timetable">Fill from timetable</Button>}
           <Button variant="outline" size="sm" onClick={download}><Download className="w-4 h-4 mr-1" /> Download Excel</Button>
         </div>
         <Card>
