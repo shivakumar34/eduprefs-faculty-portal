@@ -62,11 +62,11 @@ test('subjects typed on the page reach the Excel (save -> load -> export)', asyn
   assert.equal(ws.getCell('C3').value, 'GSR: Dr. G. Sagar');
 });
 
-test('a faculty row without a subject falls under the subject above; equal subjects are merged', async () => {
+test('a faculty row without a subject falls under the subject above; the subject is repeated on every row', async () => {
   const state = { sections: ['IT-1'], rows: { 'IT-1': [{ id: 'g', subject: 'Data Structures' }, { id: 'rv', subject: '' }, { id: 'ps', subject: 'Python Programming for IT' }, { id: 'rsv', subject: '' }] }, short: {} };
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(await buildFirstYearLabsWorkbook({ faculty: fac, state }));
   const ws = wb.getWorksheet('Sheet1');
   assert.deepEqual([3, 4, 5, 6].map((r) => ws.getCell(`B${r}`).value), ['Data Structures', 'Data Structures', 'Python Programming for IT', 'Python Programming for IT']);
-  assert.ok(ws.getCell('B4').isMerged && ws.getCell('B6').isMerged);
+  assert.ok(!ws.getCell('B4').isMerged);
 });
