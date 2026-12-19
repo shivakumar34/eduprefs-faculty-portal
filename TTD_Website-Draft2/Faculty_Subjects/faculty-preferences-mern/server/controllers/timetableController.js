@@ -197,6 +197,7 @@ export const placeBlock = async (req, res, next) => {
       section: needsClass ? section : undefined,
       serviceSem: kind === 'external' ? String(req.body.serviceSem || '').trim().slice(0, 12) || undefined : undefined,
       serviceDept: kind === 'external' ? String(req.body.serviceDept || '').trim().slice(0, 40) || undefined : undefined,
+      serviceSection: kind === 'external' ? String(req.body.serviceSection || '').trim().slice(0, 20) || undefined : undefined,
       batch: batch || undefined,
       room: room || undefined,
       blockId,
