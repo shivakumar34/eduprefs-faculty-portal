@@ -60,8 +60,9 @@ export default function FirstYearLabsPage() {
     setNewDept({ name: '', count: 1 });
   };
   const delSection = (sec) => edit((d) => { const rows = { ...d.rows }; delete rows[sec]; return { ...d, sections: d.sections.filter((x) => x !== sec), rows }; });
-  const fillFromTimetable = () => {
-    const t = data.fromTimetable || {};
+  const fillFromTimetable = async () => {
+    let t = {};
+    try { t = (await api.get('/timetable/first-year-labs/from-timetable', { params: { academicYear: sel.academicYear, semType: sel.semType, _t: Date.now() } })).data.data || {}; } catch { return; }
     if (!Object.keys(t).length) return toast.info('No first-year lab periods with faculty in the timetable yet (tick "Include first year" there and enter the labs)');
     edit((d) => {
       const short = { ...d.short };
@@ -120,7 +121,7 @@ export default function FirstYearLabsPage() {
         <Card>
           <CardHeader>
             <CardTitle className="text-base">List for the H&amp;S department</CardTitle>
-            <CardDescription>For each first-year section add the subject and the faculty who take that lab (a section can have several subjects). Add other departments below. Their mail and phone come from their accounts. The Excel has the same layout as the I SEM Faculty List.</CardDescription>
+            <CardDescription>For each first-year section add the subject and the faculty who take that lab (a section can have several subjects; a faculty row left without a subject goes under the subject above it). Add other departments below. Their mail and phone come from their accounts. The Excel has the same layout as the I SEM Faculty List.</CardDescription>
           </CardHeader>
           <CardContent>
             {loadError ? (
@@ -146,7 +147,7 @@ export default function FirstYearLabsPage() {
                                 </td>
                               )}
                               <td className="border p-1">
-                                {canEdit ? <input list="fy-subjects" className={selectCls + ' w-full text-xs'} placeholder="Subject" value={e?.subject || ''} disabled={!e} onChange={(ev) => setRow(sec, i, { subject: ev.target.value })} /> : <span className="text-xs">{e?.subject}</span>}
+                                {canEdit ? <input list="fy-subjects" className={selectCls + ' w-full text-xs'} placeholder={(list.slice(0, i).reverse().find((x) => x.subject)?.subject) || 'Subject'} value={e?.subject || ''} disabled={!e} onChange={(ev) => setRow(sec, i, { subject: ev.target.value })} /> : <span className="text-xs">{e?.subject}</span>}
                               </td>
                               <td className="border p-1">
                                 {canEdit ? (

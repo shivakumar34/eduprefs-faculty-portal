@@ -1002,11 +1002,9 @@ export const getFirstYearLabs = async (req, res, next) => {
   try {
     if (labScope(req.user)) return deny(res);
     const sc = scope(req.query);
-    const [faculty, settings, slots] = await Promise.all([itFaculty(), loadSettings(sc), loadScope(sc)]);
-    let fromTimetable = {};
-    try { fromTimetable = firstYearFromSlots(slots, FIRST_YEAR_KEY[sc.semType], new Set(faculty.map((f) => String(f._id)))); } catch (err) { console.error('first-year-labs fromTimetable', err); }
+    const [faculty, settings] = await Promise.all([itFaculty(), loadSettings(sc)]);
     res.setHeader('Cache-Control', 'no-store');
-    res.json({ success: true, data: { fromTimetable, hints: SUBJECT_HINTS, faculty: faculty.map((f) => ({ _id: f._id, fullName: f.fullName, phone: f.phone || '', email: f.email || '' })), ...labsState(faculty, settings.firstYearLabs), saved: !!settings.firstYearLabs } });
+    res.json({ success: true, data: { hints: SUBJECT_HINTS, faculty: faculty.map((f) => ({ _id: f._id, fullName: f.fullName, phone: f.phone || '', email: f.email || '' })), ...labsState(faculty, settings.firstYearLabs), saved: !!settings.firstYearLabs } });
   } catch (e) {
     next(e);
   }
@@ -1020,6 +1018,19 @@ export const saveFirstYearLabs = async (req, res, next) => {
     const data = cleanLabs(req.body, new Set(faculty.map((f) => String(f._id))));
     await TimetableSettings.findOneAndUpdate(sc, { $set: { firstYearLabs: data } }, { upsert: true });
     res.json({ success: true, data });
+  } catch (e) {
+    next(e);
+  }
+};
+
+// @route GET /api/timetable/first-year-labs/from-timetable  (only when 'Fill from timetable' is pressed, so the page itself loads fast)
+export const firstYearLabsFromTimetable = async (req, res, next) => {
+  try {
+    if (labScope(req.user)) return deny(res);
+    const sc = scope(req.query);
+    const [faculty, slots] = await Promise.all([itFaculty(), loadScope(sc)]);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ success: true, data: firstYearFromSlots(slots, FIRST_YEAR_KEY[sc.semType], new Set(faculty.map((f) => String(f._id)))) });
   } catch (e) {
     next(e);
   }
