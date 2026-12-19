@@ -86,7 +86,9 @@ export default function FirstYearLabsPage() {
   const download = async () => {
     try {
       if (dirty && canEdit) await save();
-      const res = await api.get('/timetable/first-year-labs/export', { params: sel, responseType: 'blob' });
+      const res = canEdit && data
+        ? await api.post('/timetable/first-year-labs/export', { academicYear: sel.academicYear, semType: sel.semType, sections: data.sections, rows: data.rows, short: data.short }, { responseType: 'blob' })
+        : await api.get('/timetable/first-year-labs/export', { params: { academicYear: sel.academicYear, semType: sel.semType, _t: Date.now() }, responseType: 'blob' });
       const url = URL.createObjectURL(res.data);
       const a = document.createElement('a');
       a.href = url;

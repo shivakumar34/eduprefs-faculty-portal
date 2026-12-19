@@ -50,3 +50,14 @@ test('faculty of first-year lab slots are collected per section; other terms and
   ];
   assert.deepEqual(firstYearFromSlots(slots, 'I', new Set(['g', 'ps'])), { 'EEE-1': [{ id: 'g', subject: 'Python Workshop' }, { id: 'ps', subject: 'Python Workshop' }] });
 });
+
+test('subjects typed on the page reach the Excel (save -> load -> export)', async () => {
+  const saved = cleanLabs({ sections: ['IT-1'], rows: { 'IT-1': [{ id: 'g', subject: 'Data Structures' }, { id: 'ps', subject: 'Python Programming for IT' }] }, short: { g: 'GSR' } }, new Set(['g', 'ps']));
+  const buf = await buildFirstYearLabsWorkbook({ faculty: fac, state: labsState(fac, saved) });
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(buf);
+  const ws = wb.getWorksheet('Sheet1');
+  assert.equal(ws.getCell('B3').value, 'Data Structures');
+  assert.equal(ws.getCell('B4').value, 'Python Programming for IT');
+  assert.equal(ws.getCell('C3').value, 'GSR: Dr. G. Sagar');
+});
