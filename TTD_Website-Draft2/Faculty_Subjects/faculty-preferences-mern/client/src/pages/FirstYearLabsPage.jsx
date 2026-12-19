@@ -18,6 +18,8 @@ export default function FirstYearLabsPage() {
   });
   const [data, setData] = useState(null);
   const [dirty, setDirty] = useState(false);
+  const [loadError, setLoadError] = useState('');
+  const [tries, setTries] = useState(0);
 
   useEffect(() => {
     if (sel.academicYear && sel.semType) return;
@@ -26,9 +28,11 @@ export default function FirstYearLabsPage() {
 
   useEffect(() => {
     if (!sel.academicYear || !sel.semType) return;
-    setData(null); setDirty(false);
-    api.get('/timetable/first-year-labs', { params: sel }).then((r) => setData(r.data.data)).catch(() => toast.error('Could not load'));
-  }, [sel.academicYear, sel.semType]);
+    setData(null); setDirty(false); setLoadError('');
+    api.get('/timetable/first-year-labs', { params: { academicYear: sel.academicYear, semType: sel.semType } })
+      .then((r) => setData(r.data.data))
+      .catch((e) => setLoadError(e.response ? `Server answered ${e.response.status}${e.response.data?.message ? `: ${e.response.data.message}` : ' (no details)'}` : `No answer from the server (${e.message}). If the server was idle, wait a minute and retry.`));
+  }, [sel.academicYear, sel.semType, tries]);
 
   const initials = (n = '') => n.replace(/^(Dr|Mr|Mrs|Ms|Prof)\.?\s*/i, '').split(/[\s.]+/).filter(Boolean).map((w) => w[0].toUpperCase()).join('');
   const edit = (fn) => { setDirty(true); setData(fn); };
@@ -117,7 +121,9 @@ export default function FirstYearLabsPage() {
             <CardDescription>For each first-year section add the subject and the faculty who take that lab (a section can have several subjects). Add other departments below. Their mail and phone come from their accounts. The Excel has the same layout as the I SEM Faculty List.</CardDescription>
           </CardHeader>
           <CardContent>
-            {!data ? <p className="text-sm text-muted-foreground">Loading…</p> : (
+            {loadError ? (
+              <div className="space-y-2 text-sm"><p className="text-destructive">{loadError}</p><Button size="sm" variant="outline" onClick={() => setTries((t) => t + 1)}>Retry</Button></div>
+            ) : !data ? <p className="text-sm text-muted-foreground">Loading…</p> : (
               <div className="space-y-3">
                 <datalist id="fy-subjects">{(data.hints || []).map((h) => <option key={h} value={h} />)}</datalist>
                 <div className="overflow-x-auto">

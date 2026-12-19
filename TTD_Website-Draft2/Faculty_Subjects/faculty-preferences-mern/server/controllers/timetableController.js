@@ -1003,7 +1003,9 @@ export const getFirstYearLabs = async (req, res, next) => {
     if (labScope(req.user)) return deny(res);
     const sc = scope(req.query);
     const [faculty, settings, slots] = await Promise.all([itFaculty(), loadSettings(sc), loadScope(sc)]);
-    res.json({ success: true, data: { fromTimetable: firstYearFromSlots(slots, FIRST_YEAR_KEY[sc.semType], new Set(faculty.map((f) => String(f._id)))), hints: SUBJECT_HINTS, faculty: faculty.map((f) => ({ _id: f._id, fullName: f.fullName, phone: f.phone || '', email: f.email || '' })), ...labsState(faculty, settings.firstYearLabs), saved: !!settings.firstYearLabs } });
+    let fromTimetable = {};
+    try { fromTimetable = firstYearFromSlots(slots, FIRST_YEAR_KEY[sc.semType], new Set(faculty.map((f) => String(f._id)))); } catch (err) { console.error('first-year-labs fromTimetable', err); }
+    res.json({ success: true, data: { fromTimetable, hints: SUBJECT_HINTS, faculty: faculty.map((f) => ({ _id: f._id, fullName: f.fullName, phone: f.phone || '', email: f.email || '' })), ...labsState(faculty, settings.firstYearLabs), saved: !!settings.firstYearLabs } });
   } catch (e) {
     next(e);
   }

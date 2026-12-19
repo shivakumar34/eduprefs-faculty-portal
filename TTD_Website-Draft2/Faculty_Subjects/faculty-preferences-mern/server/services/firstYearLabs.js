@@ -41,9 +41,9 @@ const subj = (v) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, 80);
 export function labsState(faculty, saved) {
   const short = {};
   if (saved?.rows) {
-    const sections = (saved.sections?.length ? saved.sections : FIRST_YEAR_SECTIONS).map(String);
+    const sections = (Array.isArray(saved.sections) && saved.sections.length ? saved.sections : FIRST_YEAR_SECTIONS).map(String);
     const rows = {};
-    for (const sec of sections) rows[sec] = (saved.rows[sec] || []).map((e) => (typeof e === 'string' ? { id: e, subject: '' } : { id: String(e.id), subject: subj(e.subject) }));
+    for (const sec of sections) rows[sec] = (Array.isArray(saved.rows[sec]) ? saved.rows[sec] : []).filter(Boolean).map((e) => (typeof e === 'string' ? { id: e, subject: '' } : { id: String(e.id), subject: subj(e.subject) }));
     return { sections, rows, short: { ...(saved.short || {}) } };
   }
   const rows = {};
