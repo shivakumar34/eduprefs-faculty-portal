@@ -70,3 +70,9 @@ test('a faculty row without a subject falls under the subject above; the subject
   assert.deepEqual([3, 4, 5, 6].map((r) => ws.getCell(`B${r}`).value), ['Data Structures', 'Data Structures', 'Python Programming for IT', 'Python Programming for IT']);
   assert.ok(!ws.getCell('B4').isMerged);
 });
+
+test('a section can hold more than six faculty rows (none are cut off)', () => {
+  const ids = Array.from({ length: 12 }, (_, i) => `f${i}`);
+  const c = cleanLabs({ sections: ['IT-1'], rows: { 'IT-1': ids.map((id) => ({ id, subject: 'Community Engagement' })) } }, new Set(ids));
+  assert.equal(c.rows['IT-1'].length, 12);
+});
