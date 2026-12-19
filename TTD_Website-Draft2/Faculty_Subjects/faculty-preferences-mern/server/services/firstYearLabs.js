@@ -5,7 +5,7 @@ import ExcelJS from 'exceljs';
 export const FIRST_YEAR_SECTIONS = ['IT-1', 'IT-2', 'IT-3', 'EEE-1', 'EEE-2', 'BIO-1', 'BIO-2', 'CHEM', 'CIVIL']; // starting list; more can be added on the page
 export const MAX_SECTIONS = 40;
 export const SUBJECT_HINTS = ['Data Structures', 'Python Programming for IT', 'Python Workshop', 'C Programming'];
-export const MAX_PER_SECTION = 6;
+export const MAX_PER_SECTION = 30;
 
 // Starting point = the sheet of AY 2026-27 Odd. A person is matched by mail id, or by a word of the name when no mail is known.
 const P = {
