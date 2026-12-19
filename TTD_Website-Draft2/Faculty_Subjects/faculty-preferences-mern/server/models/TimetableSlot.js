@@ -23,6 +23,9 @@ const timetableSlotSchema = new mongoose.Schema(
     faculty: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
     semKey: { type: String, trim: true }, // 'III', 'V', 'VII', 'M.Tech I' ...
     section: { type: String, trim: true }, // 'IT-1' | 'ALL' | undefined for faculty-only blocks
+    // Other dept / First Year slots (kind 'external'): which semester of which department our faculty is teaching
+    serviceSem: { type: String, trim: true }, // 'I', 'III' ...
+    serviceDept: { type: String, trim: true }, // 'EEE', 'Biotechnology', 'Civil' ...
     batch: { type: String, trim: true }, // 'B1' | 'B2' | 'B3'
     room: { type: String, trim: true },
     blockId: { type: String, required: true, index: true },
