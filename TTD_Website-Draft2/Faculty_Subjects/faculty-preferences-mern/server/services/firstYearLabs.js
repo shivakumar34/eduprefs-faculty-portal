@@ -95,14 +95,9 @@ export async function buildFirstYearLabsWorkbook({ faculty, state }) {
     if (!people.length) continue;
     const start = r;
     let last = '';
-    let subStart = r;
-    const closeSubject = (end) => {
-      if (end > subStart) { ws.mergeCells(subStart, 2, end, 2); for (let x = subStart; x <= end; x++) ws.getCell(x, 2).border = box; }
-    };
     for (const e of people) {
       // a faculty row left without a subject belongs to the subject above it
       const subject = e.subject || last;
-      if (subject !== last) { closeSubject(r - 1); subStart = r; }
       last = subject;
       put(r, 2, subject, false, false);
       put(r, 3, `${state.short[e.id] || initialsShort(e.f.fullName)}: ${e.f.fullName}`);
@@ -110,7 +105,6 @@ export async function buildFirstYearLabsWorkbook({ faculty, state }) {
       put(r, 5, e.f.phone || '', false, true);
       r += 1;
     }
-    closeSubject(r - 1);
     put(start, 1, sec, true);
     if (r - 1 > start) { ws.mergeCells(start, 1, r - 1, 1); for (let x = start; x < r; x++) ws.getCell(x, 1).border = box; }
   }
