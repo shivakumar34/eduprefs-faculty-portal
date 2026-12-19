@@ -41,9 +41,9 @@ const subj = (v) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, 80);
 export function labsState(faculty, saved) {
   const short = {};
   if (saved?.rows) {
-    const sections = (saved.sections?.length ? saved.sections : FIRST_YEAR_SECTIONS).map(String);
+    const sections = (Array.isArray(saved.sections) && saved.sections.length ? saved.sections : FIRST_YEAR_SECTIONS).map(String);
     const rows = {};
-    for (const sec of sections) rows[sec] = (saved.rows[sec] || []).map((e) => (typeof e === 'string' ? { id: e, subject: '' } : { id: String(e.id), subject: subj(e.subject) }));
+    for (const sec of sections) rows[sec] = (Array.isArray(saved.rows[sec]) ? saved.rows[sec] : []).filter(Boolean).map((e) => (typeof e === 'string' ? { id: e, subject: '' } : { id: String(e.id), subject: subj(e.subject) }));
     return { sections, rows, short: { ...(saved.short || {}) } };
   }
   const rows = {};
@@ -94,13 +94,23 @@ export async function buildFirstYearLabsWorkbook({ faculty, state }) {
     const people = (state.rows[sec] || []).map((e) => ({ ...e, f: byId.get(e.id) })).filter((e) => e.f);
     if (!people.length) continue;
     const start = r;
+    let last = '';
+    let subStart = r;
+    const closeSubject = (end) => {
+      if (end > subStart) { ws.mergeCells(subStart, 2, end, 2); for (let x = subStart; x <= end; x++) ws.getCell(x, 2).border = box; }
+    };
     for (const e of people) {
-      put(r, 2, e.subject, false, false);
+      // a faculty row left without a subject belongs to the subject above it
+      const subject = e.subject || last;
+      if (subject !== last) { closeSubject(r - 1); subStart = r; }
+      last = subject;
+      put(r, 2, subject, false, false);
       put(r, 3, `${state.short[e.id] || initialsShort(e.f.fullName)}: ${e.f.fullName}`);
       put(r, 4, e.f.email || '');
       put(r, 5, e.f.phone || '', false, true);
       r += 1;
     }
+    closeSubject(r - 1);
     put(start, 1, sec, true);
     if (r - 1 > start) { ws.mergeCells(start, 1, r - 1, 1); for (let x = start; x < r; x++) ws.getCell(x, 1).border = box; }
   }

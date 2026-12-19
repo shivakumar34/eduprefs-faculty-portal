@@ -36,6 +36,7 @@ import {
   exportClassroomNotice,
   getCourseCoordinators,
   getFirstYearLabs,
+  firstYearLabsFromTimetable,
   saveFirstYearLabs,
   exportFirstYearLabs,
   exportCourseCoordinators,
@@ -88,7 +89,9 @@ router.post('/workload/preview', requireAccess('timetable'), uploadSchemeFile, p
 router.get('/course-coordinators', requireAccess('timetable', 'timetableView'), getCourseCoordinators);
 router.get('/course-coordinators/export', requireAccess('timetable', 'timetableView'), exportCourseCoordinators);
 router.get('/first-year-labs', requireAccess('timetable', 'timetableView'), getFirstYearLabs);
+router.get('/first-year-labs/from-timetable', requireAccess('timetable'), firstYearLabsFromTimetable);
 router.get('/first-year-labs/export', requireAccess('timetable', 'timetableView'), exportFirstYearLabs);
+router.post('/first-year-labs/export', requireAccess('timetable', 'timetableView'), exportFirstYearLabs);
 router.put('/first-year-labs', requireAccess('timetable'), saveFirstYearLabs);
 router.post('/course-coordinators/entry', requireAccess('timetable'), saveCourseCoordinator);
 router.post('/course-coordinators/manual', requireAccess('timetable'), saveManualCourse);

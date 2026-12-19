@@ -18,6 +18,8 @@ export default function FirstYearLabsPage() {
   });
   const [data, setData] = useState(null);
   const [dirty, setDirty] = useState(false);
+  const [loadError, setLoadError] = useState('');
+  const [tries, setTries] = useState(0);
 
   useEffect(() => {
     if (sel.academicYear && sel.semType) return;
@@ -26,9 +28,11 @@ export default function FirstYearLabsPage() {
 
   useEffect(() => {
     if (!sel.academicYear || !sel.semType) return;
-    setData(null); setDirty(false);
-    api.get('/timetable/first-year-labs', { params: sel }).then((r) => setData(r.data.data)).catch(() => toast.error('Could not load'));
-  }, [sel.academicYear, sel.semType]);
+    setData(null); setDirty(false); setLoadError('');
+    api.get('/timetable/first-year-labs', { params: { academicYear: sel.academicYear, semType: sel.semType } })
+      .then((r) => setData(r.data.data))
+      .catch((e) => setLoadError(e.response ? `Server answered ${e.response.status}${e.response.data?.message ? `: ${e.response.data.message}` : ' (no details)'}` : `No answer from the server (${e.message}). If the server was idle, wait a minute and retry.`));
+  }, [sel.academicYear, sel.semType, tries]);
 
   const initials = (n = '') => n.replace(/^(Dr|Mr|Mrs|Ms|Prof)\.?\s*/i, '').split(/[\s.]+/).filter(Boolean).map((w) => w[0].toUpperCase()).join('');
   const edit = (fn) => { setDirty(true); setData(fn); };
@@ -56,8 +60,9 @@ export default function FirstYearLabsPage() {
     setNewDept({ name: '', count: 1 });
   };
   const delSection = (sec) => edit((d) => { const rows = { ...d.rows }; delete rows[sec]; return { ...d, sections: d.sections.filter((x) => x !== sec), rows }; });
-  const fillFromTimetable = () => {
-    const t = data.fromTimetable || {};
+  const fillFromTimetable = async () => {
+    let t = {};
+    try { t = (await api.get('/timetable/first-year-labs/from-timetable', { params: { academicYear: sel.academicYear, semType: sel.semType, _t: Date.now() } })).data.data || {}; } catch { return; }
     if (!Object.keys(t).length) return toast.info('No first-year lab periods with faculty in the timetable yet (tick "Include first year" there and enter the labs)');
     edit((d) => {
       const short = { ...d.short };
@@ -82,7 +87,9 @@ export default function FirstYearLabsPage() {
   const download = async () => {
     try {
       if (dirty && canEdit) await save();
-      const res = await api.get('/timetable/first-year-labs/export', { params: sel, responseType: 'blob' });
+      const res = canEdit && data
+        ? await api.post('/timetable/first-year-labs/export', { academicYear: sel.academicYear, semType: sel.semType, sections: data.sections, rows: data.rows, short: data.short }, { responseType: 'blob' })
+        : await api.get('/timetable/first-year-labs/export', { params: { academicYear: sel.academicYear, semType: sel.semType, _t: Date.now() }, responseType: 'blob' });
       const url = URL.createObjectURL(res.data);
       const a = document.createElement('a');
       a.href = url;
@@ -114,10 +121,12 @@ export default function FirstYearLabsPage() {
         <Card>
           <CardHeader>
             <CardTitle className="text-base">List for the H&amp;S department</CardTitle>
-            <CardDescription>For each first-year section add the subject and the faculty who take that lab (a section can have several subjects). Add other departments below. Their mail and phone come from their accounts. The Excel has the same layout as the I SEM Faculty List.</CardDescription>
+            <CardDescription>For each first-year section add the subject and the faculty who take that lab (a section can have several subjects; a faculty row left without a subject goes under the subject above it). Add other departments below. Their mail and phone come from their accounts. The Excel has the same layout as the I SEM Faculty List.</CardDescription>
           </CardHeader>
           <CardContent>
-            {!data ? <p className="text-sm text-muted-foreground">Loading…</p> : (
+            {loadError ? (
+              <div className="space-y-2 text-sm"><p className="text-destructive">{loadError}</p><Button size="sm" variant="outline" onClick={() => setTries((t) => t + 1)}>Retry</Button></div>
+            ) : !data ? <p className="text-sm text-muted-foreground">Loading…</p> : (
               <div className="space-y-3">
                 <datalist id="fy-subjects">{(data.hints || []).map((h) => <option key={h} value={h} />)}</datalist>
                 <div className="overflow-x-auto">
@@ -138,7 +147,7 @@ export default function FirstYearLabsPage() {
                                 </td>
                               )}
                               <td className="border p-1">
-                                {canEdit ? <input list="fy-subjects" className={selectCls + ' w-full text-xs'} placeholder="Subject" value={e?.subject || ''} disabled={!e} onChange={(ev) => setRow(sec, i, { subject: ev.target.value })} /> : <span className="text-xs">{e?.subject}</span>}
+                                {canEdit ? <input list="fy-subjects" className={selectCls + ' w-full text-xs'} placeholder={(list.slice(0, i).reverse().find((x) => x.subject)?.subject) || 'Subject'} value={e?.subject || ''} disabled={!e} onChange={(ev) => setRow(sec, i, { subject: ev.target.value })} /> : <span className="text-xs">{e?.subject}</span>}
                               </td>
                               <td className="border p-1">
                                 {canEdit ? (

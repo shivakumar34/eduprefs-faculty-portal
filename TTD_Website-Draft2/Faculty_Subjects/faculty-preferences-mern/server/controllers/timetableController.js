@@ -1002,8 +1002,9 @@ export const getFirstYearLabs = async (req, res, next) => {
   try {
     if (labScope(req.user)) return deny(res);
     const sc = scope(req.query);
-    const [faculty, settings, slots] = await Promise.all([itFaculty(), loadSettings(sc), loadScope(sc)]);
-    res.json({ success: true, data: { fromTimetable: firstYearFromSlots(slots, FIRST_YEAR_KEY[sc.semType], new Set(faculty.map((f) => String(f._id)))), hints: SUBJECT_HINTS, faculty: faculty.map((f) => ({ _id: f._id, fullName: f.fullName, phone: f.phone || '', email: f.email || '' })), ...labsState(faculty, settings.firstYearLabs), saved: !!settings.firstYearLabs } });
+    const [faculty, settings] = await Promise.all([itFaculty(), loadSettings(sc)]);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ success: true, data: { hints: SUBJECT_HINTS, faculty: faculty.map((f) => ({ _id: f._id, fullName: f.fullName, phone: f.phone || '', email: f.email || '' })), ...labsState(faculty, settings.firstYearLabs), saved: !!settings.firstYearLabs } });
   } catch (e) {
     next(e);
   }
@@ -1022,14 +1023,30 @@ export const saveFirstYearLabs = async (req, res, next) => {
   }
 };
 
-// @route GET /api/timetable/first-year-labs/export?academicYear&semType
-export const exportFirstYearLabs = async (req, res, next) => {
+// @route GET /api/timetable/first-year-labs/from-timetable  (only when 'Fill from timetable' is pressed, so the page itself loads fast)
+export const firstYearLabsFromTimetable = async (req, res, next) => {
   try {
     if (labScope(req.user)) return deny(res);
     const sc = scope(req.query);
-    const [faculty, settings] = await Promise.all([itFaculty(), loadSettings(sc)]);
-    const buffer = await buildFirstYearLabsWorkbook({ faculty, state: labsState(faculty, settings.firstYearLabs) });
+    const [faculty, slots] = await Promise.all([itFaculty(), loadScope(sc)]);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ success: true, data: firstYearFromSlots(slots, FIRST_YEAR_KEY[sc.semType], new Set(faculty.map((f) => String(f._id)))) });
+  } catch (e) {
+    next(e);
+  }
+};
+
+// @route GET|POST /api/timetable/first-year-labs/export?academicYear&semType
+//   POST body { sections, rows, short }: builds the sheet from exactly what is on the page (nothing is read back from the saved copy)
+export const exportFirstYearLabs = async (req, res, next) => {
+  try {
+    if (labScope(req.user)) return deny(res);
+    const sc = scope(req.method === 'POST' ? { ...req.query, ...req.body } : req.query);
+    const [faculty, settings] = await Promise.all([itFaculty(), req.method === 'POST' ? null : loadSettings(sc)]);
+    const state = req.method === 'POST' ? cleanLabs(req.body, new Set(faculty.map((f) => String(f._id)))) : labsState(faculty, settings.firstYearLabs);
+    const buffer = await buildFirstYearLabsWorkbook({ faculty, state });
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Content-Disposition', `attachment; filename="${sc.semType === 'Odd' ? 'I' : 'II'} SEM Faculty List ${sc.academicYear}.xlsx"`);
     res.send(buffer);
   } catch (e) {

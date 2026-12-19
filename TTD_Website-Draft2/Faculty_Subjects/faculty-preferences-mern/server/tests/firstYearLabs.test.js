@@ -50,3 +50,23 @@ test('faculty of first-year lab slots are collected per section; other terms and
   ];
   assert.deepEqual(firstYearFromSlots(slots, 'I', new Set(['g', 'ps'])), { 'EEE-1': [{ id: 'g', subject: 'Python Workshop' }, { id: 'ps', subject: 'Python Workshop' }] });
 });
+
+test('subjects typed on the page reach the Excel (save -> load -> export)', async () => {
+  const saved = cleanLabs({ sections: ['IT-1'], rows: { 'IT-1': [{ id: 'g', subject: 'Data Structures' }, { id: 'ps', subject: 'Python Programming for IT' }] }, short: { g: 'GSR' } }, new Set(['g', 'ps']));
+  const buf = await buildFirstYearLabsWorkbook({ faculty: fac, state: labsState(fac, saved) });
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(buf);
+  const ws = wb.getWorksheet('Sheet1');
+  assert.equal(ws.getCell('B3').value, 'Data Structures');
+  assert.equal(ws.getCell('B4').value, 'Python Programming for IT');
+  assert.equal(ws.getCell('C3').value, 'GSR: Dr. G. Sagar');
+});
+
+test('a faculty row without a subject falls under the subject above; equal subjects are merged', async () => {
+  const state = { sections: ['IT-1'], rows: { 'IT-1': [{ id: 'g', subject: 'Data Structures' }, { id: 'rv', subject: '' }, { id: 'ps', subject: 'Python Programming for IT' }, { id: 'rsv', subject: '' }] }, short: {} };
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(await buildFirstYearLabsWorkbook({ faculty: fac, state }));
+  const ws = wb.getWorksheet('Sheet1');
+  assert.deepEqual([3, 4, 5, 6].map((r) => ws.getCell(`B${r}`).value), ['Data Structures', 'Data Structures', 'Python Programming for IT', 'Python Programming for IT']);
+  assert.ok(ws.getCell('B4').isMerged && ws.getCell('B6').isMerged);
+});
