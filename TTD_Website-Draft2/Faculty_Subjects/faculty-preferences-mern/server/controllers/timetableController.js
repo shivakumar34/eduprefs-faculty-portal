@@ -2,7 +2,7 @@ import { subjectAbbr } from '../services/subjectAbbr.js';
 import JSZip from 'jszip';
 import { freeFacultyForSlot } from '../services/freeFaculty.js';
 import { packFor, mailText } from '../services/mailPack.js';
-import { sendMail, mailConfigured, mailFrom } from '../services/mailer.js';
+import { sendMail, mailConfigured, mailFrom, publicSenders } from '../services/mailer.js';
 import { hasAccess, canViewTimetable, labScope } from '../services/access.js';
 import { workloadOf } from '../services/timetableLayout.js';
 import { findCourse, courseList, inferCourse, schemeFor } from '../services/timetableScheme.js';
@@ -599,7 +599,7 @@ export const getFreeFaculty = async (req, res, next) => {
 
 // ---- Mail the timetables to the faculty --------------------------------------------------------
 // @route GET /api/timetable/mail/status
-export const mailStatus = (req, res) => res.json({ success: true, data: { configured: mailConfigured(), from: mailFrom() } });
+export const mailStatus = (req, res) => res.json({ success: true, data: { configured: mailConfigured(), from: mailFrom(), senders: publicSenders() } });
 
 // @route GET /api/timetable/mail/recipients?academicYear&semType&firstYear=1&mode=own|combined
 export const mailRecipients = async (req, res, next) => {
@@ -640,7 +640,7 @@ export const mailSend = async (req, res, next) => {
       attachments.push({ filename: `${timetableFileBase({ ...opts, facultyName: who.fullName })}.pdf`, content: await buildTimetablePdf(opts), contentType: 'application/pdf' });
     }
     const subject = String(b.subject || '').trim() || `Timetable ${sc.academicYear} ${sc.semType} semester - Dept. of IT`;
-    await sendMail({ to, subject: b.testTo ? `[TEST] ${subject}` : subject, text: mailText(who.fullName, b.message), attachments, replyTo: req.user?.email });
+    await sendMail({ to, subject: b.testTo ? `[TEST] ${subject}` : subject, text: mailText(who.fullName, b.message), attachments, replyTo: req.user?.email, sender: b.sender ? String(b.sender) : undefined });
     res.json({ success: true, data: { to, files: attachments.length } });
   } catch (e) {
     if (/SMTP|Invalid login|ECONN|EAUTH|ETIMEDOUT|Greeting/i.test(String(e.message))) return res.status(502).json({ success: false, message: `Mail server: ${e.message}` });

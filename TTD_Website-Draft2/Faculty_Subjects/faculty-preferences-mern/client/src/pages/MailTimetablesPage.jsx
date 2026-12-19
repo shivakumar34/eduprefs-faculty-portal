@@ -34,6 +34,7 @@ export default function MailTimetablesPage() {
   const [busy, setBusy] = useState(false);
   const [testTo, setTestTo] = useState(() => load('user', {}).email || '');
   const stop = useRef(false);
+  const [sender, setSender] = useState(() => { try { return localStorage.getItem('mail-sender') || ''; } catch { return ''; } });
 
   useEffect(() => {
     if (sel.academicYear && sel.semType) return;
@@ -53,7 +54,7 @@ export default function MailTimetablesPage() {
   const change = (v) => { setSel(v); try { localStorage.setItem('tt-term', JSON.stringify(v)); } catch { /* ignore */ } };
   const saveText = () => { try { localStorage.setItem('mail-subject', JSON.stringify(subject)); localStorage.setItem('mail-message', JSON.stringify(message)); } catch { /* ignore */ } };
 
-  const body = (extra) => ({ ...sel, firstYear: sel.firstYear === '1', mode, sign, subject, message, ...extra });
+  const body = (extra) => ({ ...sel, firstYear: sel.firstYear === '1', mode, sign, subject, message, sender: sender || undefined, ...extra });
   const post = (extra) => api.post('/timetable/mail/send', body(extra)).then((r) => r.data.data);
 
   const sendTest = async () => {
@@ -111,7 +112,7 @@ export default function MailTimetablesPage() {
         {status && !status.configured && (
           <Card className="border-amber-400">
             <CardContent className="pt-4 text-sm text-amber-800">
-              Mail is not set up on the server yet. Add SMTP_HOST, SMTP_PORT, SMTP_USER and SMTP_PASS (and optionally MAIL_FROM) in the Vercel project settings, then redeploy. Until then, sending is switched off.
+              Mail is not set up on the server yet. Add SMTP_HOST, SMTP_PORT, SMTP_USER and SMTP_PASS (and optionally MAIL_FROM, or MAIL_SENDERS for several senders) in the server's environment settings on Render, then redeploy. Until then, sending is switched off.
             </CardContent>
           </Card>
         )}
@@ -119,13 +120,21 @@ export default function MailTimetablesPage() {
         <Card>
           <CardHeader>
             <CardTitle className="text-base">What to send</CardTitle>
-            <CardDescription>{status?.configured ? `Mails go out from ${status.from}; replies come to you.` : 'Choose the PDFs and write the mail.'}</CardDescription>
+            <CardDescription>{status?.configured ? `Mails go out from ${(status.senders || []).find((x) => x.id === sender)?.from || status.from}; replies go to the sender, or to you when the sender has no reply address.` : 'Choose the PDFs and write the mail.'}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3 text-sm">
             <label className="flex items-start gap-2"><input type="radio" className="mt-1" checked={mode === 'own'} onChange={() => setMode('own')} />
               <span><b>Each faculty gets their own pack</b>: their individual timetable, the timetable of every class they teach, mentor or are in-charge of, and of every lab they take.</span></label>
             <label className="flex items-start gap-2"><input type="radio" className="mt-1" checked={mode === 'combined'} onChange={() => setMode('combined')} />
               <span><b>Everyone gets the three combined PDFs</b>: all class timetables, all individual timetables, all lab timetables.</span></label>
+            {(status?.senders || []).length > 1 && (
+              <label className="flex items-center gap-2">Send as
+                <select className="h-9 rounded-md border border-input bg-background px-2 text-sm" value={sender || status.senders[0].id}
+                  onChange={(e) => { setSender(e.target.value); try { localStorage.setItem('mail-sender', e.target.value); } catch { /* ignore */ } }}>
+                  {status.senders.map((x) => <option key={x.id} value={x.id}>{x.name} ({x.from})</option>)}
+                </select>
+              </label>
+            )}
             <label className="flex items-center gap-1.5"><input type="checkbox" checked={sign} onChange={(e) => setSign(e.target.checked)} /> Include signatures</label>
             <div>
               <div className="mb-1 text-muted-foreground">Subject</div>
