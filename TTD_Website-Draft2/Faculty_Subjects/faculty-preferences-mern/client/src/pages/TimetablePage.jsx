@@ -12,6 +12,7 @@ import { Badge } from '../components/ui/badge';
 import { toast } from 'sonner';
 import { Trash2, Pencil, AlertTriangle, X, Download, Upload, ArrowUp, ArrowDown } from 'lucide-react';
 import * as XLSX from 'xlsx';
+import { DEPARTMENT_OPTIONS } from '../utils/departments';
 
 const KIND_LABEL = {
   theory: 'Theory',
@@ -104,6 +105,7 @@ function Grid({ meta, slots, onCellClick, showClass, abbrById = {} }) {
                           {labelOf(s, abbrById)}
                           {s.batch ? ` (${s.batch})` : ''}
                         </div>
+                        {(s.serviceDept || s.serviceSem) && <div className="text-muted-foreground">{[s.serviceDept, s.serviceSem && `Sem ${s.serviceSem}`].filter(Boolean).join(' · ')}</div>}
                         {showClass && s.semKey && (
                           <div className="text-muted-foreground">
                             {s.semKey} {s.section}
@@ -579,6 +581,8 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
   const [semKey, setSemKey] = useState(defaults.semKey);
   const [section, setSection] = useState(defaults.section);
   const [batch, setBatch] = useState('');
+  const [serviceSem, setServiceSem] = useState('');
+  const [serviceDept, setServiceDept] = useState('');
   const [short, setShort] = useState(''); // short form of a 2-batch lab, e.g. EMP -> EMP1, EMP2
   const [room, setRoom] = useState(defaults.room);
   const [count, setCount] = useState(1);
@@ -654,6 +658,7 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
   };
 
   const submit = async (force = false) => {
+    if (kind === 'external' && (!serviceDept.trim() || !serviceSem)) return toast.error('Choose the department and the semester you are teaching');
     setBusy(true);
     setProblems(null);
     try {
@@ -671,6 +676,8 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
         faculty: facultyIds,
         semKey: needsClass ? semKey : undefined,
         section: needsClass ? section : undefined,
+        serviceSem: kind === 'external' ? serviceSem : undefined,
+        serviceDept: kind === 'external' ? serviceDept : undefined,
         batch: batch.startsWith('#') ? `${(short || initialsOfTitle(title)).toUpperCase()}${batch.slice(1)}` : batch || undefined,
         room: room || undefined,
         force,
@@ -697,6 +704,8 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
     setFacultyIds((s.faculty || []).map((f) => f._id || f));
     setSemKey(s.semKey || defaults.semKey);
     setSection(s.section || defaults.section);
+    setServiceSem(s.serviceSem || '');
+    setServiceDept(s.serviceDept || '');
     {
       const m = String(s.batch || '').match(/^(.+?)([12])$/);
       if (m && !/^B\d$/.test(s.batch)) { setBatch(`#${m[2]}`); setShort(m[1]); } else { setBatch(s.batch || ''); setShort(''); }
@@ -737,7 +746,7 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
             <div className="font-medium">Already in this slot</div>
             {dialog.existing.map((s) => (
               <div key={s._id} className="flex items-center justify-between">
-                <span>{s.title}{s.batch ? ` (${s.batch})` : ''} {s.semKey} {s.section}{(s.faculty || []).length ? ` - ${(s.faculty || []).map((f) => f.fullName).join(', ')}` : ''}</span>
+                <span>{s.title}{s.batch ? ` (${s.batch})` : ''} {s.semKey} {s.section}{s.serviceDept ? ` ${s.serviceDept}` : ''}{s.serviceSem ? ` Sem ${s.serviceSem}` : ''}{(s.faculty || []).length ? ` - ${(s.faculty || []).map((f) => f.fullName).join(', ')}` : ''}</span>
                 <span className="flex gap-1">
                 <Button size="sm" variant="ghost" onClick={() => editBlock(s)}>
                   <Pencil className="w-4 h-4 mr-1" /> Edit
@@ -784,6 +793,23 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
                 <Label>Section</Label>
                 <select className={selectCls} value={section} onChange={(e) => setSection(e.target.value)}>
                   {sections.map((s) => <option key={s}>{s}</option>)}
+                </select>
+              </div>
+            </>
+          )}
+
+          {kind === 'external' && (
+            <>
+              <div>
+                <Label>Department served</Label>
+                <Input list="tt-service-depts" value={serviceDept} onChange={(e) => setServiceDept(e.target.value)} placeholder="EEE, Biotechnology, Civil ..." />
+                <datalist id="tt-service-depts">{DEPARTMENT_OPTIONS.map((d) => <option key={d} value={d} />)}</datalist>
+              </div>
+              <div>
+                <Label>Semester</Label>
+                <select className={selectCls} value={serviceSem} onChange={(e) => setServiceSem(e.target.value)}>
+                  <option value="">Select</option>
+                  {['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'].map((x) => <option key={x} value={x}>{x}</option>)}
                 </select>
               </div>
             </>
