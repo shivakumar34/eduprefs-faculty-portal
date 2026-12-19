@@ -37,10 +37,10 @@ export const mailConfigured = () => senders().length > 0;
 export const mailFrom = () => senders()[0]?.from || '';
 
 const transports = new Map();
-export const sendMail = async ({ to, subject, text, attachments, replyTo, sender }) => {
+export const sendMail = async ({ to, subject, text, attachments, replyTo, sender, custom }) => {
   const all = senders();
-  if (!all.length) throw new Error('Mail is not set up on the server (SMTP settings missing)');
-  const s = sender ? all.find((x) => x.id === sender) : all[0];
+  if (!custom && !all.length) throw new Error('Mail is not set up on the server (SMTP settings missing)');
+  const s = custom ? { id: 'custom', replyTo: '', ...custom } : sender ? all.find((x) => x.id === sender) : all[0];
   if (!s) throw new Error('SMTP: that sender is not set up on the server');
   const key = `${s.id}|${s.host}|${s.port}|${s.user}|${s.pass}`;
   if (!transports.has(key)) transports.set(key, nodemailer.createTransport({ host: s.host, port: s.port, secure: s.secure, auth: { user: s.user, pass: s.pass } }));

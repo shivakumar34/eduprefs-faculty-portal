@@ -2,6 +2,7 @@ import { subjectAbbr } from '../services/subjectAbbr.js';
 import JSZip from 'jszip';
 import { freeFacultyForSlot } from '../services/freeFaculty.js';
 import { packFor, mailText } from '../services/mailPack.js';
+import { decryptSecret, encryptSecret, canRemember, cleanMailbox } from '../services/mailSecrets.js';
 import { sendMail, mailConfigured, mailFrom, publicSenders } from '../services/mailer.js';
 import { hasAccess, canViewTimetable, labScope } from '../services/access.js';
 import { workloadOf } from '../services/timetableLayout.js';
@@ -599,7 +600,44 @@ export const getFreeFaculty = async (req, res, next) => {
 
 // ---- Mail the timetables to the faculty --------------------------------------------------------
 // @route GET /api/timetable/mail/status
-export const mailStatus = (req, res) => res.json({ success: true, data: { configured: mailConfigured(), from: mailFrom(), senders: publicSenders() } });
+export const mailStatus = async (req, res, next) => {
+  try {
+    const me = await User.findById(req.user._id).select('+mailSender').lean();
+    const ms = me?.mailSender;
+    const mine = ms?.passEnc ? { host: ms.host, port: ms.port, user: ms.user, from: ms.from } : null;
+    res.json({ success: true, data: { configured: mailConfigured(), from: mailFrom(), senders: publicSenders(), canRemember: canRemember(), mine } });
+  } catch (e) { next(e); }
+};
+// @route PUT /api/timetable/mail/my-sender   body { host, port, user, pass, from }  (remember my mailbox, password encrypted)
+export const saveMySender = async (req, res, next) => {
+  try {
+    if (!canRemember()) return res.status(400).json({ success: false, message: 'Remembering a mailbox needs MAIL_SECRET_KEY in the server environment. Ask the admin to add it, or type the mailbox for each send.' });
+    const m = cleanMailbox(req.body);
+    await User.findByIdAndUpdate(req.user._id, { $set: { mailSender: { host: m.host, port: m.port, user: m.user, from: m.from, passEnc: encryptSecret(m.pass) } } });
+    res.json({ success: true });
+  } catch (e) {
+    if (/Mail server|sender mail|app password/.test(e.message)) return res.status(400).json({ success: false, message: e.message });
+    next(e);
+  }
+};
+// @route DELETE /api/timetable/mail/my-sender
+export const deleteMySender = async (req, res, next) => {
+  try {
+    await User.findByIdAndUpdate(req.user._id, { $unset: { mailSender: 1 } });
+    res.json({ success: true });
+  } catch (e) { next(e); }
+};
+
+// The mailbox a send should use: one typed on the page (custom), the person's remembered one ('me'), or a server sender
+const customFor = async (req, b) => {
+  if (b.custom) return cleanMailbox(b.custom);
+  if (b.sender === 'me') {
+    const ms = (await User.findById(req.user._id).select('+mailSender').lean())?.mailSender;
+    if (!ms?.passEnc) throw new Error('Mail server: you have not saved a mailbox yet');
+    return cleanMailbox({ host: ms.host, port: ms.port, user: ms.user, from: ms.from, pass: decryptSecret(ms.passEnc) });
+  }
+  return null;
+};
 
 // @route GET /api/timetable/mail/recipients?academicYear&semType&firstYear=1&mode=own|combined
 export const mailRecipients = async (req, res, next) => {
@@ -639,11 +677,12 @@ export const mailSend = async (req, res, next) => {
       const opts = { ...base, ...o };
       attachments.push({ filename: `${timetableFileBase({ ...opts, facultyName: who.fullName })}.pdf`, content: await buildTimetablePdf(opts), contentType: 'application/pdf' });
     }
+    const custom = await customFor(req, b);
     const subject = String(b.subject || '').trim() || `Timetable ${sc.academicYear} ${sc.semType} semester - Dept. of IT`;
-    await sendMail({ to, subject: b.testTo ? `[TEST] ${subject}` : subject, text: mailText(who.fullName, b.message), attachments, replyTo: req.user?.email, sender: b.sender ? String(b.sender) : undefined });
+    await sendMail({ to, subject: b.testTo ? `[TEST] ${subject}` : subject, text: mailText(who.fullName, b.message), attachments, replyTo: req.user?.email, sender: b.sender && b.sender !== 'me' ? String(b.sender) : undefined, custom });
     res.json({ success: true, data: { to, files: attachments.length } });
   } catch (e) {
-    if (/SMTP|Invalid login|ECONN|EAUTH|ETIMEDOUT|Greeting/i.test(String(e.message))) return res.status(502).json({ success: false, message: `Mail server: ${e.message}` });
+    if (/^(Mail server|Type the|Mail server address)|SMTP|Invalid login|ECONN|EAUTH|ETIMEDOUT|Greeting|Username and Password|ENOTFOUND/i.test(String(e.message))) return res.status(502).json({ success: false, message: `Mail server: ${e.message}` });
     next(e);
   }
 };
