@@ -105,7 +105,7 @@ function Grid({ meta, slots, onCellClick, showClass, abbrById = {} }) {
                           {labelOf(s, abbrById)}
                           {s.batch ? ` (${s.batch})` : ''}
                         </div>
-                        {(s.serviceDept || s.serviceSem) && <div className="text-muted-foreground">{[s.serviceDept, s.serviceSem && `Sem ${s.serviceSem}`].filter(Boolean).join(' · ')}</div>}
+                        {(s.serviceDept || s.serviceSem || s.serviceSection) && <div className="text-muted-foreground">{[s.serviceDept, s.serviceSem && `Sem ${s.serviceSem}`, s.serviceSection && `Sec ${s.serviceSection}`].filter(Boolean).join(' · ')}</div>}
                         {showClass && s.semKey && (
                           <div className="text-muted-foreground">
                             {s.semKey} {s.section}
@@ -583,6 +583,7 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
   const [batch, setBatch] = useState('');
   const [serviceSem, setServiceSem] = useState('');
   const [serviceDept, setServiceDept] = useState('');
+  const [serviceSection, setServiceSection] = useState('');
   const [short, setShort] = useState(''); // short form of a 2-batch lab, e.g. EMP -> EMP1, EMP2
   const [room, setRoom] = useState(defaults.room);
   const [count, setCount] = useState(1);
@@ -678,6 +679,7 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
         section: needsClass ? section : undefined,
         serviceSem: kind === 'external' ? serviceSem : undefined,
         serviceDept: kind === 'external' ? serviceDept : undefined,
+        serviceSection: kind === 'external' ? serviceSection : undefined,
         batch: batch.startsWith('#') ? `${(short || initialsOfTitle(title)).toUpperCase()}${batch.slice(1)}` : batch || undefined,
         room: room || undefined,
         force,
@@ -706,6 +708,7 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
     setSection(s.section || defaults.section);
     setServiceSem(s.serviceSem || '');
     setServiceDept(s.serviceDept || '');
+    setServiceSection(s.serviceSection || '');
     {
       const m = String(s.batch || '').match(/^(.+?)([12])$/);
       if (m && !/^B\d$/.test(s.batch)) { setBatch(`#${m[2]}`); setShort(m[1]); } else { setBatch(s.batch || ''); setShort(''); }
@@ -746,7 +749,7 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
             <div className="font-medium">Already in this slot</div>
             {dialog.existing.map((s) => (
               <div key={s._id} className="flex items-center justify-between">
-                <span>{s.title}{s.batch ? ` (${s.batch})` : ''} {s.semKey} {s.section}{s.serviceDept ? ` ${s.serviceDept}` : ''}{s.serviceSem ? ` Sem ${s.serviceSem}` : ''}{(s.faculty || []).length ? ` - ${(s.faculty || []).map((f) => f.fullName).join(', ')}` : ''}</span>
+                <span>{s.title}{s.batch ? ` (${s.batch})` : ''} {s.semKey} {s.section}{s.serviceDept ? ` ${s.serviceDept}` : ''}{s.serviceSem ? ` Sem ${s.serviceSem}` : ''}{s.serviceSection ? ` Sec ${s.serviceSection}` : ''}{(s.faculty || []).length ? ` - ${(s.faculty || []).map((f) => f.fullName).join(', ')}` : ''}</span>
                 <span className="flex gap-1">
                 <Button size="sm" variant="ghost" onClick={() => editBlock(s)}>
                   <Pencil className="w-4 h-4 mr-1" /> Edit
@@ -811,6 +814,10 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
                   <option value="">Select</option>
                   {['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'].map((x) => <option key={x} value={x}>{x}</option>)}
                 </select>
+              </div>
+              <div className="col-span-2">
+                <Label>Section</Label>
+                <Input value={serviceSection} onChange={(e) => setServiceSection(e.target.value)} placeholder="e.g. EEE-1, BIO-2, A (leave empty if all sections)" />
               </div>
             </>
           )}
