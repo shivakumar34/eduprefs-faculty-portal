@@ -189,8 +189,8 @@ export default function Dashboard() {
             )}
           </section>
 
-          {/* Right: timetable */}
-          <section className="space-y-4">
+          {/* Right: timetable. An admin who also teaches sees the teaching side first */}
+          <section className={`space-y-4 ${isAdmin && tt?.totalPeriods > 0 ? 'order-first' : ''}`}>
             <h2 className="text-lg font-semibold flex items-center gap-2"><CalendarDays className="w-5 h-5 text-accent" /> Timetable</h2>
             <TimetableDashboard d={tt} />
           </section>

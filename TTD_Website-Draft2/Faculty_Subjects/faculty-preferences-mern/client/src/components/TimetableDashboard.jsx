@@ -212,15 +212,23 @@ export function DepartmentToday({ d }) {
   const dep = d.department;
   const now = d.today?.current;
   const [q, setQ] = useState('');
+  const [open, setOpen] = useState(false);
   const rows = dep.rows.filter((r) => r.name.toLowerCase().includes(q.toLowerCase()));
   return (
     <Card>
-      <CardHeader className="pb-2">
-        <CardTitle className="flex items-center gap-2 text-lg"><Users className="w-5 h-5 text-accent" /> Department today{d.today ? ` (${d.today.name})` : ''}</CardTitle>
-        <CardDescription>
-          {!d.today ? 'Sunday: no classes.' : now ? `Right now (period ${now}): ${dep.teachingNow} in class, ${dep.freeNow} free.` : 'No class is running at this moment. Free periods are shaded green.'}
-        </CardDescription>
+      <CardHeader className="pb-2 cursor-pointer select-none" onClick={() => setOpen(!open)}>
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <CardTitle className="flex items-center gap-2 text-lg"><Users className="w-5 h-5 text-accent" /> Department today{d.today ? ` (${d.today.name})` : ''}</CardTitle>
+            <CardDescription className="mt-1.5">
+              {!d.today ? 'Sunday: no classes.' : now ? `Right now (period ${now}): ${dep.teachingNow} in class, ${dep.freeNow} free.` : 'No class is running at this moment.'}
+              {d.today ? ' Click to see every faculty member.' : ''}
+            </CardDescription>
+          </div>
+          <ChevronDown className={`w-5 h-5 mt-1 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} />
+        </div>
       </CardHeader>
+      {open && (
       <CardContent className="space-y-3">
         {now && dep.freeNow > 0 && (
           <div className="text-sm"><span className="font-medium">Free now:</span> {dep.freeNowNames.join(', ')}</div>
@@ -257,6 +265,7 @@ export function DepartmentToday({ d }) {
           </>
         )}
       </CardContent>
+      )}
     </Card>
   );
 }
@@ -267,10 +276,11 @@ export default function TimetableDashboard({ d }) {
   if (!hasMine && !d.attention) return null;
   return (
     <div className="space-y-4">
-      {d.attention && <Attention d={d} />}
+      {/* Someone who teaches and also holds an admin or in-charge role sees the teacher side first */}
       {hasMine && <MyDay d={d} />}
       {d.totalPeriods > 0 && <PlanLeave d={d} />}
       {d.subjects?.length > 0 && <MySubjects d={d} />}
+      {d.attention && <Attention d={d} />}
     </div>
   );
 }
