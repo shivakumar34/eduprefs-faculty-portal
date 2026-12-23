@@ -4,6 +4,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../co
 import { Button } from '../components/ui/button';
 import { useNavigate, Navigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
+import TimetableDashboard from '../components/TimetableDashboard';
 import api from '../utils/api';
 import { BookOpen, Users, ListOrdered, BarChart3, ArrowRight, CheckCircle2, Clock } from 'lucide-react';
 
@@ -80,6 +81,8 @@ export default function Dashboard() {
               : 'Manage your subject preferences and profile'}
           </p>
         </div>
+
+        <TimetableDashboard />
 
         {isAdmin ? (
           // Admin Dashboard
