@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Download, Upload } from 'lucide-react';
+import WorkloadMasters from './WorkloadMasters';
 import api from '../utils/api';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card';
 import { Button } from './ui/button';
@@ -135,6 +136,8 @@ export default function WorkloadView({ params, canEdit }) {
           )}
         </CardContent>
       </Card>
+
+      <WorkloadMasters params={params} />
 
       <Card>
         <CardHeader>
