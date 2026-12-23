@@ -17,6 +17,7 @@ import {
   ListOrdered,
   BarChart3,
   ClipboardList,
+  ChevronDown,
   CalendarDays,
   User,
   LogOut,
@@ -31,17 +32,17 @@ import { InstallApp } from './InstallApp';
 
 const adminLinks = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { href: '/admin/teachers', label: 'Teachers', icon: Users, area: 'users' },
-  { href: '/admin/subjects', label: 'Subjects', icon: BookOpen, area: 'allocations' },
-  { href: '/admin/preferences/forms', label: 'Preference Forms', icon: BarChart3, area: 'allocations' },
-  { href: '/admin/preferences', label: 'View Submissions', icon: BarChart3, area: 'allocations' },
-  { href: '/admin/allocate', label: 'Allocate Subjects', icon: ListOrdered, area: 'allocations' },
-  { href: '/timetable', label: 'Timetable', icon: CalendarDays, area: 'timetable' },
-  { href: '/classroom-notice', label: 'Class Room Notice', icon: DoorOpen, area: 'timetable' },
-  { href: '/workload', label: 'Workload', icon: BarChart3, area: 'timetable' },
-  { href: '/mail-timetables', label: 'Mail Timetables', icon: Mail, area: 'timetable' },
-  { href: '/course-coordinators', label: 'Course Coordinators', icon: ClipboardList, area: 'timetable' },
-  { href: '/first-year-labs', label: 'First-year Labs', icon: ClipboardList, area: 'timetable' },
+  { href: '/admin/teachers', label: 'Teachers', icon: Users, area: 'users' , group: 'Subject allocation' },
+  { href: '/admin/subjects', label: 'Subjects', icon: BookOpen, area: 'allocations' , group: 'Subject allocation' },
+  { href: '/admin/preferences/forms', label: 'Preference Forms', icon: BarChart3, area: 'allocations' , group: 'Subject allocation' },
+  { href: '/admin/preferences', label: 'View Submissions', icon: BarChart3, area: 'allocations' , group: 'Subject allocation' },
+  { href: '/admin/allocate', label: 'Allocate Subjects', icon: ListOrdered, area: 'allocations' , group: 'Subject allocation' },
+  { href: '/timetable', label: 'Timetable', icon: CalendarDays, area: 'timetable' , group: 'Timetable' },
+  { href: '/classroom-notice', label: 'Class Room Notice', icon: DoorOpen, area: 'timetable' , group: 'Timetable' },
+  { href: '/workload', label: 'Workload', icon: BarChart3, area: 'timetable' , group: 'Timetable' },
+  { href: '/mail-timetables', label: 'Mail Timetables', icon: Mail, area: 'timetable' , group: 'Timetable' },
+  { href: '/course-coordinators', label: 'Course Coordinators', icon: ClipboardList, area: 'timetable' , group: 'Timetable' },
+  { href: '/first-year-labs', label: 'First-year Labs', icon: ClipboardList, area: 'timetable' , group: 'Timetable' },
 ];
 
 const teacherLinks = [
@@ -76,6 +77,16 @@ export function DashboardLayout({ children }) {
     ? adminLinks
     : [...teacherLinks.slice(0, -1), ...extraLinks.map((l) => ({ ...l, label: l.href === '/admin/subjects' ? 'Manage Subjects' : l.label })), teacherLinks[teacherLinks.length - 1]];
 
+  // Links that share a `group` fold into one menu placed where the first of them is
+  const [openGroups, setOpenGroups] = useState({});
+  const isActiveLink = (link) => location.pathname.startsWith(link.href) && (link.href !== '/dashboard' || location.pathname === '/dashboard');
+  const navItems = [];
+  for (const l of navLinks) {
+    if (!l.group) { navItems.push(l); continue; }
+    const g = navItems.find((x) => x.group === l.group && x.children);
+    if (g) g.children.push(l); else navItems.push({ group: l.group, children: [l] });
+  }
+
   const handleSignOut = async () => {
     await logout();
     navigate('/login');
@@ -103,27 +114,52 @@ export function DashboardLayout({ children }) {
       </div>
 
       <nav className="flex-1 py-6 px-4 space-y-2 overflow-y-auto custom-scrollbar">
-        {navLinks.map((link) => {
-          const isActive = location.pathname.startsWith(link.href) && (link.href !== '/dashboard' || location.pathname === '/dashboard');
-          
+        {navItems.map((item) => {
+          const renderLink = (link, sub = false) => {
+            const isActive = isActiveLink(link);
+            return (
+              <Link
+                key={link.href}
+                to={link.href}
+                onClick={() => isMobile && setMobileMenuOpen(false)}
+                className={cn(
+                  "flex items-center gap-3 rounded-xl transition-all duration-200 text-sm font-semibold group relative overflow-hidden",
+                  sub ? "px-3 py-2.5" : "px-4 py-3",
+                  isActive
+                    ? "bg-white text-primary shadow-md"
+                    : "text-primary-foreground/80 hover:bg-primary-foreground/10 hover:text-white"
+                )}
+              >
+                <link.icon className={cn("w-5 h-5", isActive ? "text-primary" : "text-primary-foreground/70 group-hover:text-white")} />
+                <span className="relative z-10">{link.label}</span>
+                {isActive && <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-8 bg-accent rounded-r-md" />}
+              </Link>
+            );
+          };
+          if (!item.children) return renderLink(item);
+          const hasActive = item.children.some(isActiveLink);
+          const open = openGroups[item.group] ?? hasActive;
+          const GroupIcon = item.children[0].icon;
           return (
-            <Link
-              key={link.href}
-              to={link.href}
-              onClick={() => isMobile && setMobileMenuOpen(false)}
-              className={cn(
-                "flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 text-sm font-semibold group relative overflow-hidden",
-                isActive
-                  ? "bg-white text-primary shadow-md transform scale-[1.02]"
-                  : "text-primary-foreground/80 hover:bg-primary-foreground/10 hover:text-white"
+            <div key={item.group}>
+              <button
+                type="button"
+                onClick={() => setOpenGroups({ ...openGroups, [item.group]: !open })}
+                className={cn(
+                  "w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 text-sm font-semibold",
+                  hasActive ? "text-white bg-primary-foreground/10" : "text-primary-foreground/80 hover:bg-primary-foreground/10 hover:text-white"
+                )}
+              >
+                <GroupIcon className="w-5 h-5 text-primary-foreground/70" />
+                <span className="flex-1 text-left">{item.group}</span>
+                <ChevronDown className={cn("w-4 h-4 transition-transform", open && "rotate-180")} />
+              </button>
+              {open && (
+                <div className="mt-1 ml-4 pl-3 border-l border-primary-foreground/20 space-y-1">
+                  {item.children.map((c) => renderLink(c, true))}
+                </div>
               )}
-            >
-              <link.icon className={cn("w-5 h-5", isActive ? "text-primary" : "text-primary-foreground/70 group-hover:text-white")} />
-              <span className="relative z-10">{link.label}</span>
-              {isActive && (
-                <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-8 bg-accent rounded-r-md" />
-              )}
-            </Link>
+            </div>
           );
         })}
       </nav>
