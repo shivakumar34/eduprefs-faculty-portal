@@ -108,7 +108,7 @@ export async function buildCoordinatorWorkbook({ academicYear, semType, blocks }
   const cell = (r, c, v, o = {}) => {
     const x = ws.getCell(r, c);
     x.value = v;
-    x.font = { size: o.size || 11, bold: !!o.bold };
+    x.font = { name: 'Cambria', size: o.size || 12, bold: !!o.bold };
     x.alignment = { horizontal: o.left ? 'left' : 'center', vertical: 'middle', wrapText: true };
     if (!o.noBorder) x.border = BORDER;
     return x;
@@ -167,7 +167,7 @@ export async function buildCoordinatorWorkbook({ academicYear, semType, blocks }
       cell(r, 12, c.phone || '');
       cell(r, 13, c.email || '');
       const lines = Math.max(1, ...[5, 6, 7].map((k) => String(ws.getCell(r, k).value || '').split('\n').length));
-      ws.getRow(r).height = Math.max(24, 15 * lines + 4);
+      ws.getRow(r).height = Math.max(26, 17 * lines + 4);
       // merge the Elective/Core label over consecutive rows of the same elective group
       const next = b.rows[i + 1];
       const elective = row.type === 'pe' || row.type === 'oe';

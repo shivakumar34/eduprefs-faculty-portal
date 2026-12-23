@@ -78,7 +78,7 @@ function addSheet(wb, name, title, firstHead, rows, mergeIf = () => true) {
   const put = (r, c, v, o = {}) => {
     const x = ws.getCell(r, c);
     x.value = v;
-    x.font = { bold: !!o.bold, size: o.size || 10 };
+    x.font = { name: 'Cambria', bold: !!o.bold, size: o.size || 12 };
     x.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
     x.border = BORDER;
     return x;
@@ -111,7 +111,7 @@ function addSheet(wb, name, title, firstHead, rows, mergeIf = () => true) {
         p = end;
       }
     });
-    ws.getRow(r).height = Math.max(26, 13 * lines + 4);
+    ws.getRow(r).height = Math.max(30, 16 * lines + 4);
   });
   ws.views = [{ state: 'frozen', xSplit: 3, ySplit: 4 }];
   ws.pageSetup = { orientation: 'landscape', paperSize: 8, fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
