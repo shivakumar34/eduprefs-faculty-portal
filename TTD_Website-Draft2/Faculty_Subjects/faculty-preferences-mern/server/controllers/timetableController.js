@@ -30,7 +30,7 @@ import { orderFaculty, isItFaculty } from '../services/timetableFacultyOrder.js'
 import { SUBJECT_HINTS, firstYearFromSlots, labsState, cleanLabs, buildFirstYearLabsWorkbook } from '../services/firstYearLabs.js';
 import { isRelieved } from '../services/facultyOrder.js';
 import { diffBlocks, changeMailText } from '../services/changeLog.js';
-import { dayFor, weekLoad, periodNow, attention, notPlaced, completion, mySubjects } from '../services/dashboardData.js';
+import { dayFor, weekLoad, periodNow, attention, notPlaced, completion, mySubjects, departmentToday } from '../services/dashboardData.js';
 import { isTentative } from '../services/classroomNotice.js';
 import TimetableChange from '../models/TimetableChange.js';
 import { planImport, buildTemplate } from '../services/timetableImport.js';
@@ -774,7 +774,8 @@ export const dashboardTimetable = async (req, res, next) => {
       recentChanges: (await TimetableChange.find({ ...sc, faculty: req.user._id, notifiedAt: { $gte: new Date(Date.now() - 7 * 864e5) } }).sort({ notifiedAt: -1 }).limit(6).lean())
         .map((c) => ({ action: c.action, before: c.before, after: c.after, at: c.notifiedAt })),
     };
-    if (hasAccess(req.user, 'timetable')) {
+    const isHod = (req.user.responsibilities || []).some((r) => /\bhod\b|head of (the )?department/i.test(r));
+    if (hasAccess(req.user, 'timetable') || isHod) {
       const [settings, faculty, pend, allocRows] = await Promise.all([
         loadSettings(sc),
         orderedFaculty('fullName'),
@@ -785,6 +786,7 @@ export const dashboardTimetable = async (req, res, next) => {
       const it = faculty.filter((f) => f.group === 'it' && !relieved.has(String(f._id)) && !isRelieved(f.fullName));
       const rooms = Object.fromEntries((settings.classes || []).filter((c) => c.room).map((c) => [`${c.semKey}|${c.section}`, c.room]));
       const tentative = classesFor(sc.semType, false).filter((c) => !String(c.semKey).startsWith('M.Tech')).flatMap((c) => c.sections.filter((sec) => isTentative(rooms[`${c.semKey}|${sec}`])).map((sec) => `${c.semKey} Sem ${sec}`));
+      data.department = departmentToday({ slots, faculty: it, day, periodCount: meta.periodsPerDay, nowPeriod: data.today?.current });
       data.attention = {
         ...attention({ slots, faculty: it, day, periodCount: meta.periodsPerDay, maxPerDay: meta.maxPeriodsPerDay, tentative }),
         notPlaced: notPlaced({

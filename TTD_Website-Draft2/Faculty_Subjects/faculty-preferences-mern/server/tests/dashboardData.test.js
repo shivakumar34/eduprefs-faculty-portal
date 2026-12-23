@@ -72,3 +72,15 @@ test('my subjects: sections I take, periods per week, coordinators', () => {
   assert.equal(r.length, 1);
   assert.deepEqual([r[0].code, r[0].sections, r[0].periods, r[0].dept.name], ['C1', ['IT-1'], 2, 'Dr. B']);
 });
+
+import { departmentToday } from '../services/dashboardData.js';
+
+test('department today: each faculty period by period, free now', () => {
+  const faculty = [{ _id: 'f1', fullName: 'A' }, { _id: 'f2', fullName: 'B' }];
+  const slots = [{ day: 0, period: 2, title: 'DAA', kind: 'theory', semKey: 'V', section: 'IT-1', room: '301', faculty: ['f1'] }];
+  const r = departmentToday({ slots, faculty, day: 0, periodCount: 6, nowPeriod: 2 });
+  assert.equal(r.rows[0].cells[1].title, 'DAA');
+  assert.equal(r.rows[0].cells[0], null);
+  assert.deepEqual([r.teachingNow, r.freeNow, r.freeNowNames], [1, 1, ['B']]);
+  assert.deepEqual(departmentToday({ slots, faculty, day: null, periodCount: 6 }).rows, []);
+});
