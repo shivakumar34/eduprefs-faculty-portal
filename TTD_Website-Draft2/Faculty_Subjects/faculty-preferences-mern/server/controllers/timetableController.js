@@ -774,7 +774,7 @@ export const dashboardTimetable = async (req, res, next) => {
       recentChanges: (await TimetableChange.find({ ...sc, faculty: req.user._id, notifiedAt: { $gte: new Date(Date.now() - 7 * 864e5) } }).sort({ notifiedAt: -1 }).limit(6).lean())
         .map((c) => ({ action: c.action, before: c.before, after: c.after, at: c.notifiedAt })),
     };
-    const isHod = (req.user.responsibilities || []).some((r) => /\bhod\b|head of (the )?department/i.test(r));
+    const isHod = [...(req.user.responsibilities || []), req.user.designation || ''].some((r) => /\bhod\b|\bhead\b/i.test(String(r))); // 'HOD', 'Head of Department', 'Professor & Head' ...
     if (hasAccess(req.user, 'timetable') || isHod) {
       const [settings, faculty, pend, allocRows] = await Promise.all([
         loadSettings(sc),
