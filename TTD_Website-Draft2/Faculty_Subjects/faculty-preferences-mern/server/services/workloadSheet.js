@@ -97,7 +97,7 @@ function addTermSheet(wb, { academicYear, semType, rows, department }) {
   ws.mergeCells(2, 1, 2, lastCol);
   ws.mergeCells(3, 1, 3, lastCol);
   [1, 2, 3].forEach((r) => {
-    ws.getRow(r).getCell(1).font = { bold: true, size: r === 1 ? 14 : 11 };
+    ws.getRow(r).getCell(1).font = { name: 'Cambria', bold: true, size: r === 1 ? 14 : 12 };
     ws.getRow(r).getCell(1).alignment = { horizontal: r === 3 ? 'left' : 'center', vertical: 'middle', wrapText: true };
   });
   ws.getRow(2).height = 32;
@@ -125,14 +125,14 @@ function addTermSheet(wb, { academicYear, semType, rows, department }) {
   for (let r = 4; r <= 5; r++) {
     for (let k = 1; k <= lastCol; k++) {
       const cell = ws.getCell(r, k);
-      cell.font = { bold: true, size: 10 };
+      cell.font = { name: 'Cambria', bold: true, size: 12 };
       cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
       cell.border = BORDER;
       cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD9E1F2' } };
     }
   }
-  ws.getRow(4).height = 30;
-  ws.getRow(5).height = 30;
+  ws.getRow(4).height = 34;
+  ws.getRow(5).height = 34;
 
   rows.forEach((row, i) => {
     const r = 6 + i;
@@ -160,11 +160,11 @@ function addTermSheet(wb, { academicYear, semType, rows, department }) {
     for (let k = 1; k <= lastCol; k++) {
       const cell = ws.getCell(r, k);
       cell.border = BORDER;
-      cell.font = { size: 10, bold: k > tailStart + 3 || k === tailStart };
+      cell.font = { name: 'Cambria', size: 12, bold: k > tailStart + 3 || k === tailStart };
       cell.alignment = { horizontal: k === 2 ? 'left' : 'center', vertical: 'middle', wrapText: true };
     }
     const lines = Math.max(2, ...Array.from({ length: lastCol }, (_, k) => String(ws.getCell(r, k + 1).value?.formula ? '' : ws.getCell(r, k + 1).value ?? '').split('\n').length));
-    ws.getRow(r).height = Math.min(75, 13 * lines + 4);
+    ws.getRow(r).height = Math.min(95, 16 * lines + 4);
   });
 
   ws.getColumn(1).width = 6;
@@ -261,12 +261,12 @@ export async function buildWorkloadTemplate({ academicYear, semType, rows, facul
   const ws = wb.addWorksheet('Admin and project load');
   ws.addRow([`Admin and project load, ${semType} semester, Academic Year ${academicYear}. Fill the two last columns (hours per week) and upload this file. Leave a cell blank to keep the current value.`]);
   ws.mergeCells('A1:E1');
-  ws.getRow(1).font = { bold: true };
+  ws.getRow(1).font = { name: 'Cambria', bold: true };
   ws.getRow(1).alignment = { wrapText: true, vertical: 'middle' };
   ws.getRow(1).height = 34;
   ws.addRow(['S.No', 'Name of the Faculty', 'Email', 'Project Guiding', 'Other Responsibilities (Admin)']);
   const head = ws.getRow(2);
-  head.font = { bold: true };
+  head.font = { name: 'Cambria', bold: true };
   head.eachCell((c) => { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD9E1F2' } }; c.border = BORDER; c.alignment = { horizontal: 'center', wrapText: true }; });
   const email = new Map(faculty.map((f) => [idOf(f), f.email || '']));
   rows.forEach((r, i) => {
