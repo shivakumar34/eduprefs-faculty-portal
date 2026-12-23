@@ -95,6 +95,9 @@ export default function Dashboard() {
   return (
     <DashboardLayout>
       <div className="space-y-6 animate-fade-in">
+        {/* The HOD sees who is free and who is in class first; everything else follows below */}
+        {tt?.department && tt.isHod && <DepartmentToday d={tt} />}
+
         {/* Welcome Section */}
         <div className="space-y-1">
           <h1 className="text-3xl font-bold tracking-tight" style={{fontFamily: 'Poppins, sans-serif', letterSpacing: '-0.02em'}}>
@@ -193,7 +196,7 @@ export default function Dashboard() {
           </section>
         </div>
 
-        {tt?.department && <DepartmentToday d={tt} />}
+        {tt?.department && !tt.isHod && <DepartmentToday d={tt} />}
       </div>
     </DashboardLayout>
   );

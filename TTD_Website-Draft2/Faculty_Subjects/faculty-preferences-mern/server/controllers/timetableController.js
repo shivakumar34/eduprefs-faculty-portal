@@ -786,6 +786,7 @@ export const dashboardTimetable = async (req, res, next) => {
       const it = faculty.filter((f) => f.group === 'it' && !relieved.has(String(f._id)) && !isRelieved(f.fullName));
       const rooms = Object.fromEntries((settings.classes || []).filter((c) => c.room).map((c) => [`${c.semKey}|${c.section}`, c.room]));
       const tentative = classesFor(sc.semType, false).filter((c) => !String(c.semKey).startsWith('M.Tech')).flatMap((c) => c.sections.filter((sec) => isTentative(rooms[`${c.semKey}|${sec}`])).map((sec) => `${c.semKey} Sem ${sec}`));
+      data.isHod = isHod;
       data.department = departmentToday({ slots, faculty: it, day, periodCount: meta.periodsPerDay, nowPeriod: data.today?.current });
       data.attention = {
         ...attention({ slots, faculty: it, day, periodCount: meta.periodsPerDay, maxPerDay: meta.maxPeriodsPerDay, tentative }),
