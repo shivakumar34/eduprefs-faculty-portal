@@ -299,9 +299,17 @@ export default function TimetablePage() {
     }
   };
 
+  const reportMail = (m) => {
+    if (!m) return;
+    if (m.sent) toast.success(`${m.sent} faculty mailed about the change`);
+    if (m.failed?.length) toast.error(`Could not mail: ${m.failed.join(', ')}`);
+  };
+
   const removeBlock = async (blockId) => {
     if (!window.confirm('Remove this whole block (all its periods)?')) return;
-    await api.delete(`/timetable/block/${blockId}`);
+    const notify = window.confirm('Also mail the affected faculty about this removal?\n\nOK = mail them now\nCancel = remove without a mail (you can still notify later from Mail timetables)');
+    const r = await api.delete(`/timetable/block/${blockId}`, { params: notify ? { notify: 1 } : {} });
+    reportMail(r.data.mailed);
     setDialog(null);
     load();
   };
@@ -570,6 +578,9 @@ function WorkloadCard({ w, facultyId, params, isAdmin, onSaved }) {
 
 function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, onClose, onSaved, onRemove, onFacultyAdded, allSlots }) {
   const [editing, setEditing] = useState(null); // { blockId, day, start } while an existing allotment is being changed
+  // The in-charge decides per edit whether the affected faculty are mailed; the last choice is remembered
+  const [notify, setNotify] = useState(() => { try { return localStorage.getItem('tt-notify') === '1'; } catch { return false; } });
+  const pickNotify = (v) => { setNotify(v); try { localStorage.setItem('tt-notify', v ? '1' : '0'); } catch { /* ignore */ } };
   const [ext, setExt] = useState(null); // { fullName, department, phone } while the add-faculty form is open
   const [kind, setKind] = useState('theory');
   const [title, setTitle] = useState('');
@@ -663,7 +674,8 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
     setBusy(true);
     setProblems(null);
     try {
-      await api.post('/timetable/place', {
+      const res = await api.post('/timetable/place', {
+        notify,
         ...scopeParams,
         day: editing ? editing.day : dialog.day,
         startPeriod: editing ? editing.start : dialog.period,
@@ -685,6 +697,9 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
         force,
       });
       toast.success(editing ? 'Changes saved' : 'Allotted');
+      const m = res.data.mailed;
+      if (m?.sent) toast.success(`${m.sent} faculty mailed about the change`);
+      if (m?.failed?.length) toast.error(`Could not mail: ${m.failed.join(', ')}`);
       onSaved();
     } catch (err) {
       const d = err.response?.data;
@@ -985,6 +1000,10 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
           </div>
         )}
 
+        <label className="flex items-center gap-2 text-sm mb-2">
+          <input type="checkbox" checked={notify} onChange={(e) => pickNotify(e.target.checked)} />
+          Mail the affected faculty about this change (asks them to check eSutra)
+        </label>
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={onClose}>Cancel</Button>
           {problems?.needsConfirm ? (

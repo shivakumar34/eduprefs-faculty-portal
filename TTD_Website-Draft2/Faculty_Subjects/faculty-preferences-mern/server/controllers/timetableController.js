@@ -112,10 +112,44 @@ const plain = (s) => ({
 const logChanges = async (sc, before, after, by) => {
   try {
     const rows = diffBlocks(before, after);
-    if (rows.length) await TimetableChange.insertMany(rows.map((r) => ({ ...sc, ...r, by })));
+    return rows.length ? await TimetableChange.insertMany(rows.map((r) => ({ ...sc, ...r, by }))) : [];
   } catch (e) {
     console.error('change log failed:', e.message);
+    return [];
   }
+};
+
+// The in-charge ticked "mail the affected faculty" on this edit: send now, using their saved mailbox if they have one,
+// otherwise the server's default sender. Never fails the edit; the result says who could not be mailed.
+const notifyNow = async (sc, docs, req) => {
+  const out = { sent: 0, failed: [] };
+  if (!docs.length) return out;
+  try {
+    const me = await User.findById(req.user._id).select('+mailSender').lean();
+    const custom = me?.mailSender?.passEnc ? await customFor(req, { sender: 'me' }) : null;
+    if (!custom && !mailConfigured()) return { ...out, failed: ['mail is not set up on the server'] };
+    const users = await User.find({ _id: { $in: [...new Set(docs.map((d) => String(d.faculty)))] } }).select('fullName email').lean();
+    for (const u of users) {
+      const mine = docs.filter((d) => String(d.faculty) === String(u._id));
+      try {
+        if (!/^\S+@\S+\.\S+$/.test(u.email || '')) throw new Error('no email');
+        await sendMail({
+          to: u.email,
+          subject: `Change in your timetable ${sc.academicYear} ${sc.semType} semester - Dept. of IT`,
+          text: changeMailText(u.fullName, mine, { portalUrl: process.env.CLIENT_URL || 'https://eduprefs.vercel.app' }),
+          replyTo: req.user?.email,
+          custom,
+        });
+        await TimetableChange.updateMany({ _id: { $in: mine.map((m) => m._id) } }, { $set: { notifiedAt: new Date() } });
+        out.sent += 1;
+      } catch (e) {
+        out.failed.push(u.fullName);
+      }
+    }
+  } catch (e) {
+    out.failed.push(e.message);
+  }
+  return out;
 };
 
 const loadScope = async (sc) =>
@@ -229,8 +263,9 @@ export const placeBlock = async (req, res, next) => {
     const before = replaceBlockId ? existing.filter((x) => x.blockId === replaceBlockId) : [];
     if (replaceBlockId) await TimetableSlot.deleteMany({ ...sc, blockId: replaceBlockId });
     const created = await TimetableSlot.insertMany(proposed.map((p) => ({ ...p, createdBy: req.user._id })));
-    await logChanges(sc, before, created.map((c) => plain(c.toObject())), req.user._id);
-    res.status(201).json({ success: true, blockId, count: created.length, warnings });
+    const logged = await logChanges(sc, before, created.map((c) => plain(c.toObject())), req.user._id);
+    const mailed = req.body.notify ? await notifyNow(sc, logged, req) : undefined;
+    res.status(201).json({ success: true, blockId, count: created.length, warnings, mailed });
   } catch (e) {
     next(e);
   }
@@ -241,8 +276,13 @@ export const deleteBlock = async (req, res, next) => {
   try {
     const old = (await TimetableSlot.find({ blockId: req.params.blockId }).lean()).map(plain);
     const r = await TimetableSlot.deleteMany({ blockId: req.params.blockId });
-    if (old.length) await logChanges({ academicYear: old[0].academicYear, semType: old[0].semType }, old, [], req.user._id);
-    res.json({ success: true, deleted: r.deletedCount });
+    let mailed;
+    if (old.length) {
+      const sc = { academicYear: old[0].academicYear, semType: old[0].semType };
+      const logged = await logChanges(sc, old, [], req.user._id);
+      if (req.query.notify === '1') mailed = await notifyNow(sc, logged, req);
+    }
+    res.json({ success: true, deleted: r.deletedCount, mailed });
   } catch (e) {
     next(e);
   }
