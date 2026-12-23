@@ -30,7 +30,7 @@ import { orderFaculty, isItFaculty } from '../services/timetableFacultyOrder.js'
 import { SUBJECT_HINTS, firstYearFromSlots, labsState, cleanLabs, buildFirstYearLabsWorkbook } from '../services/firstYearLabs.js';
 import { isRelieved } from '../services/facultyOrder.js';
 import { diffBlocks, changeMailText } from '../services/changeLog.js';
-import { dayFor, weekLoad, periodNow, attention } from '../services/dashboardData.js';
+import { dayFor, weekLoad, periodNow, attention, notPlaced, completion, mySubjects } from '../services/dashboardData.js';
 import { isTentative } from '../services/classroomNotice.js';
 import TimetableChange from '../models/TimetableChange.js';
 import { planImport, buildTemplate } from '../services/timetableImport.js';
@@ -755,7 +755,7 @@ export const dashboardTimetable = async (req, res, next) => {
     const dow = ist.getUTCDay(); // 0 = Sunday
     const day = dow === 0 ? null : dow - 1; // 0 = Monday ... 5 = Saturday
     const minutes = ist.getUTCHours() * 60 + ist.getUTCMinutes();
-    const slots = await loadScope(sc);
+    const [slots, mySettings] = await Promise.all([loadScope(sc), loadSettings(sc)]);
     const me = String(req.user._id);
     const load = weekLoad(slots, me);
     const data = {
@@ -763,6 +763,11 @@ export const dashboardTimetable = async (req, res, next) => {
       semType: sc.semType,
       days: meta.days,
       periods: meta.periods,
+      meId: me,
+      week: meta.days.map((name, d) => ({ day: d, name, blocks: dayFor({ slots, meId: me, day: d, periods: meta.periods }) })),
+      subjects: load.some(Boolean)
+        ? mySubjects({ blocks: withCoordinators(courseBlocks({ slots, classes: CLASSES[sc.semType], semType: sc.semType }), mySettings.courseCoordinators, mySettings.manualCourses), slots, meId: me, myName: req.user.fullName })
+        : [],
       today: day == null ? null : { day, name: meta.days[day], blocks: dayFor({ slots, meId: me, day, periods: meta.periods }), ...periodNow(meta.periods, minutes) },
       load,
       totalPeriods: load.reduce((a, b) => a + b, 0),
@@ -770,13 +775,24 @@ export const dashboardTimetable = async (req, res, next) => {
         .map((c) => ({ action: c.action, before: c.before, after: c.after, at: c.notifiedAt })),
     };
     if (hasAccess(req.user, 'timetable')) {
-      const [settings, faculty, pend] = await Promise.all([loadSettings(sc), orderedFaculty('fullName'), TimetableChange.find({ ...sc, notifiedAt: { $exists: false } }).select('faculty').lean()]);
+      const [settings, faculty, pend, allocRows] = await Promise.all([
+        loadSettings(sc),
+        orderedFaculty('fullName'),
+        TimetableChange.find({ ...sc, notifiedAt: { $exists: false } }).select('faculty').lean(),
+        Allocation.find({ academicYear: sc.academicYear }).populate('subject', 'name code semesterNumber').populate('teacher', 'fullName').lean(),
+      ]);
       const relieved = new Set((settings.workloadExclude || []).map(String));
       const it = faculty.filter((f) => f.group === 'it' && !relieved.has(String(f._id)) && !isRelieved(f.fullName));
       const rooms = Object.fromEntries((settings.classes || []).filter((c) => c.room).map((c) => [`${c.semKey}|${c.section}`, c.room]));
       const tentative = classesFor(sc.semType, false).filter((c) => !String(c.semKey).startsWith('M.Tech')).flatMap((c) => c.sections.filter((sec) => isTentative(rooms[`${c.semKey}|${sec}`])).map((sec) => `${c.semKey} Sem ${sec}`));
       data.attention = {
         ...attention({ slots, faculty: it, day, periodCount: meta.periodsPerDay, maxPerDay: meta.maxPeriodsPerDay, tentative }),
+        notPlaced: notPlaced({
+          allocations: allocRows.filter((a) => a.subject && a.teacher).map((a) => ({ subjectId: a.subject._id, code: a.subject.code, name: a.subject.name, semesterNumber: a.subject.semesterNumber, teacherId: a.teacher._id, teacherName: a.teacher.fullName })),
+          slots,
+          semType: sc.semType,
+        }),
+        completion: completion({ classes: classesFor(sc.semType, false).filter((c) => !String(c.semKey).startsWith('M.Tech')), slots, scheme: schemeFor }),
         pendingEdits: pend.length,
         pendingFaculty: new Set(pend.map((x) => String(x.faculty))).size,
       };

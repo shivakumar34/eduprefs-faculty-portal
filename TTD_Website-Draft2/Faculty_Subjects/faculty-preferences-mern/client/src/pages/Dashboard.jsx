@@ -6,7 +6,31 @@ import { useNavigate, Navigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import TimetableDashboard from '../components/TimetableDashboard';
 import api from '../utils/api';
-import { BookOpen, Users, ListOrdered, BarChart3, ArrowRight, CheckCircle2, Clock } from 'lucide-react';
+import { BookOpen, Users, ListOrdered, BarChart3, ArrowRight, CheckCircle2, Clock, CalendarDays, ChevronDown } from 'lucide-react';
+
+// Shortcuts folded into one expandable card so the dashboard stays tidy
+function MoreLinks({ items, navigate }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Card>
+      <button type="button" onClick={() => setOpen(!open)} className="w-full flex items-center justify-between px-6 py-3 text-sm font-medium">
+        <span>More actions</span>
+        <ChevronDown className={`w-4 h-4 transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && (
+        <CardContent className="grid gap-2 pt-0">
+          {items.map(([title, hint, Icon, to]) => (
+            <button key={to} type="button" onClick={() => navigate(to)} className="flex items-center gap-3 rounded-md border p-3 text-left hover:bg-muted">
+              <Icon className="w-5 h-5 text-accent shrink-0" />
+              <span className="flex-1"><span className="block text-sm font-semibold">{title}</span><span className="block text-xs text-muted-foreground">{hint}</span></span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          ))}
+        </CardContent>
+      )}
+    </Card>
+  );
+}
 
 export default function Dashboard() {
   const { user, isAdmin, isStaff, can } = useAuth();
@@ -77,228 +101,96 @@ export default function Dashboard() {
           </h1>
           <p className="text-muted-foreground">
             {isAdmin
-              ? "Here's an overview of the faculty preference system"
-              : 'Manage your subject preferences and profile'}
+              ? "Subject allocation and timetable at a glance"
+              : 'Your subject preferences and timetable'}
           </p>
         </div>
 
-        <TimetableDashboard />
-
-        {isAdmin ? (
-          // Admin Dashboard
-          <>
-            {/* Stats Grid */}
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <Card className="animate-slide-up stagger-1">
-                <CardHeader className="flex flex-row items-center justify-between pb-2">
-                  <CardTitle className="text-sm font-medium text-muted-foreground">
-                    Total Teachers
-                  </CardTitle>
-                  <Users className="h-4 w-4 text-accent" />
-                </CardHeader>
-                <CardContent>
-                  <div className="text-2xl font-bold">{teacherCount}</div>
-                  <p className="text-xs text-muted-foreground">Registered faculty members</p>
-                </CardContent>
-              </Card>
-
-              <Card className="animate-slide-up stagger-2">
-                <CardHeader className="flex flex-row items-center justify-between pb-2">
-                  <CardTitle className="text-sm font-medium text-muted-foreground">
-                    Subjects
-                  </CardTitle>
-                  <BookOpen className="h-4 w-4 text-accent" />
-                </CardHeader>
-                <CardContent>
-                  <div className="text-2xl font-bold">{subjectCount}</div>
-                  <p className="text-xs text-muted-foreground">Available for selection</p>
-                </CardContent>
-              </Card>
-
-              <Card className="animate-slide-up stagger-3">
-                <CardHeader className="flex flex-row items-center justify-between pb-2">
-                  <CardTitle className="text-sm font-medium text-muted-foreground">
-                    Submitted
-                  </CardTitle>
-                  <CheckCircle2 className="h-4 w-4 text-success" />
-                </CardHeader>
-                <CardContent>
-                  <div className="text-2xl font-bold">{preferencesSubmitted}</div>
-                  <p className="text-xs text-muted-foreground">Preference lists received</p>
-                </CardContent>
-              </Card>
-
-              <Card className="animate-slide-up stagger-4">
-                <CardHeader className="flex flex-row items-center justify-between pb-2">
-                  <CardTitle className="text-sm font-medium text-muted-foreground">
-                    Pending
-                  </CardTitle>
-                  <Clock className="h-4 w-4 text-warning" />
-                </CardHeader>
-                <CardContent>
-                  <div className="text-2xl font-bold">{pendingPreferences}</div>
-                  <p className="text-xs text-muted-foreground">Awaiting submission</p>
-                </CardContent>
-              </Card>
-            </div>
-
-            {/* Quick Actions */}
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-              <Card className="hover:shadow-md transition-shadow cursor-pointer" onClick={() => navigate('/admin/teachers')}>
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2 text-lg">
-                    <Users className="w-5 h-5 text-accent" />
-                    Manage Teachers
-                  </CardTitle>
-                  <CardDescription>View and manage faculty accounts</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <Button variant="ghost" className="p-0 h-auto text-accent hover:text-accent/80">
-                    View all teachers <ArrowRight className="ml-2 w-4 h-4" />
-                  </Button>
-                </CardContent>
-              </Card>
-
-              <Card className="hover:shadow-md transition-shadow cursor-pointer" onClick={() => navigate('/admin/subjects')}>
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2 text-lg">
-                    <BookOpen className="w-5 h-5 text-accent" />
-                    Manage Subjects
-                  </CardTitle>
-                  <CardDescription>Add, edit, or remove subjects</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <Button variant="ghost" className="p-0 h-auto text-accent hover:text-accent/80">
-                    View all subjects <ArrowRight className="ml-2 w-4 h-4" />
-                  </Button>
-                </CardContent>
-              </Card>
-
-              <Card className="hover:shadow-md transition-shadow cursor-pointer" onClick={() => navigate('/admin/preferences')}>
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2 text-lg">
-                    <BarChart3 className="w-5 h-5 text-accent" />
-                    View Preferences
-                  </CardTitle>
-                  <CardDescription>Analyze and export preference data</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <Button variant="ghost" className="p-0 h-auto text-accent hover:text-accent/80">
-                    View analytics <ArrowRight className="ml-2 w-4 h-4" />
-                  </Button>
-                </CardContent>
-              </Card>
-            </div>
-          </>
-        ) : (
-          // Teacher Dashboard
-          <>
-            {/* Allocations Announcement (If any) */}
-            {allocations.length > 0 && (
-              <div className="bg-emerald-50 border-l-4 border-emerald-500 p-4 rounded-r-md shadow-sm mb-6 animate-fade-in">
-                <div className="flex items-center gap-2 mb-2">
-                  <span className="text-xl">🎉</span>
-                  <h3 className="text-emerald-800 font-bold text-lg">Subject Allocation Announcement</h3>
-                </div>
-                <p className="text-emerald-700 mb-3">
-                  You have been successfully allocated to the following subject(s) for the current academic session:
-                </p>
-                <div className="grid gap-2 md:grid-cols-2">
-                  {allocations.map((alloc) => (
-                    <div key={alloc._id} className="bg-white border border-emerald-100 p-3 rounded shadow-sm flex items-center justify-between">
-                      <div>
-                        <div className="font-semibold text-slate-800">{alloc.subject?.name}</div>
-                        <div className="text-sm text-slate-500">Code: {alloc.subject?.code} | Sem: {alloc.subject?.semester}</div>
-                      </div>
-                      <div className="bg-emerald-100 text-emerald-800 text-xs font-bold px-2 py-1 rounded">
-                        {alloc.subject?.program}
-                      </div>
-                    </div>
+        <div className="grid gap-6 lg:grid-cols-2 items-start">
+          {/* Left: subject allocation */}
+          <section className="space-y-4">
+            <h2 className="text-lg font-semibold flex items-center gap-2"><ListOrdered className="w-5 h-5 text-accent" /> Subject allocation</h2>
+            {isAdmin ? (
+              <>
+                <div className="grid gap-3 grid-cols-2">
+                  {[
+                    ['Total Teachers', teacherCount, 'Registered faculty', Users, 'text-accent'],
+                    ['Subjects', subjectCount, 'Available for selection', BookOpen, 'text-accent'],
+                    ['Submitted', preferencesSubmitted, 'Preference lists received', CheckCircle2, 'text-success'],
+                    ['Pending', pendingPreferences, 'Awaiting submission', Clock, 'text-warning'],
+                  ].map(([label, n, hint, Icon, tone]) => (
+                    <Card key={label}>
+                      <CardHeader className="flex flex-row items-center justify-between pb-1">
+                        <CardTitle className="text-sm font-medium text-muted-foreground">{label}</CardTitle>
+                        <Icon className={`h-4 w-4 ${tone}`} />
+                      </CardHeader>
+                      <CardContent>
+                        <div className="text-2xl font-bold">{n}</div>
+                        <p className="text-xs text-muted-foreground">{hint}</p>
+                      </CardContent>
+                    </Card>
                   ))}
                 </div>
-              </div>
-            )}
-
-            {/* Status Card */}
-            <Card className="animate-slide-up">
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <ListOrdered className="w-5 h-5 text-accent" />
-                  Your Preference Status
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                {userPreference ? (
-                  <div className="space-y-3">
-                    <div className="flex items-center gap-2 text-success">
-                      <CheckCircle2 className="w-5 h-5" />
-                      <span className="font-medium">Preferences submitted</span>
+                <MoreLinks items={[
+                  ['Manage Teachers', 'View and manage faculty accounts', Users, '/admin/teachers'],
+                  ['Manage Subjects', 'Add, edit, or remove subjects', BookOpen, '/admin/subjects'],
+                  ['View Preferences', 'Analyze and export preference data', BarChart3, '/admin/preferences'],
+                ]} navigate={navigate} />
+              </>
+            ) : (
+              <>
+                {allocations.length > 0 && (
+                  <div className="bg-emerald-50 border-l-4 border-emerald-500 p-4 rounded-r-md shadow-sm animate-fade-in">
+                    <h3 className="text-emerald-800 font-bold text-base mb-2">🎉 Subjects allocated to you</h3>
+                    <div className="grid gap-2">
+                      {allocations.map((alloc) => (
+                        <div key={alloc._id} className="bg-white border border-emerald-100 p-3 rounded shadow-sm flex items-center justify-between">
+                          <div>
+                            <div className="font-semibold text-slate-800">{alloc.subject?.name}</div>
+                            <div className="text-sm text-slate-500">Code: {alloc.subject?.code} | Sem: {alloc.subject?.semester}</div>
+                          </div>
+                          <div className="bg-emerald-100 text-emerald-800 text-xs font-bold px-2 py-1 rounded">{alloc.subject?.program}</div>
+                        </div>
+                      ))}
                     </div>
-                    <p className="text-sm text-muted-foreground">
-                      You've ranked {userPreference.rankedSubjects?.length || 0} subject(s). Last updated:{' '}
-                      {userPreference.updatedAt ? new Date(userPreference.updatedAt).toLocaleDateString() : 'N/A'}
-                    </p>
-                    <Button onClick={() => navigate('/preferences')}>
-                      Edit Preferences <ArrowRight className="ml-2 w-4 h-4" />
-                    </Button>
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    <div className="flex items-center gap-2 text-warning">
-                      <Clock className="w-5 h-5" />
-                      <span className="font-medium">No preferences submitted yet</span>
-                    </div>
-                    <p className="text-sm text-muted-foreground">
-                      Browse available subjects and submit your ranked preference list.
-                    </p>
-                    <Button variant="accent" onClick={() => navigate('/preferences')}>
-                      Submit Preferences <ArrowRight className="ml-2 w-4 h-4" />
-                    </Button>
                   </div>
                 )}
-              </CardContent>
-            </Card>
+                <Card className="animate-slide-up">
+                  <CardHeader>
+                    <CardTitle className="flex items-center gap-2 text-base"><ListOrdered className="w-5 h-5 text-accent" /> Your Preference Status</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    {userPreference ? (
+                      <div className="space-y-3">
+                        <div className="flex items-center gap-2 text-success"><CheckCircle2 className="w-5 h-5" /><span className="font-medium">Preferences submitted</span></div>
+                        <p className="text-sm text-muted-foreground">
+                          You've ranked {userPreference.rankedSubjects?.length || 0} subject(s). Last updated: {userPreference.updatedAt ? new Date(userPreference.updatedAt).toLocaleDateString() : 'N/A'}
+                        </p>
+                        <Button onClick={() => navigate('/preferences')}>Edit Preferences <ArrowRight className="ml-2 w-4 h-4" /></Button>
+                      </div>
+                    ) : (
+                      <div className="space-y-3">
+                        <div className="flex items-center gap-2 text-warning"><Clock className="w-5 h-5" /><span className="font-medium">No preferences submitted yet</span></div>
+                        <p className="text-sm text-muted-foreground">Browse available subjects and submit your ranked preference list.</p>
+                        <Button variant="accent" onClick={() => navigate('/preferences')}>Submit Preferences <ArrowRight className="ml-2 w-4 h-4" /></Button>
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+                <MoreLinks items={[
+                  ['Browse Subjects', `${subjectCount} subject(s) available`, BookOpen, '/subjects'],
+                  ['Your Profile', user?.department || 'Update your personal information', Users, '/profile'],
+                ]} navigate={navigate} />
+              </>
+            )}
+          </section>
 
-            {/* Quick Actions */}
-            <div className="grid gap-4 md:grid-cols-2">
-              <Card className="hover:shadow-md transition-shadow cursor-pointer" onClick={() => navigate('/subjects')}>
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2 text-lg">
-                    <BookOpen className="w-5 h-5 text-accent" />
-                    Browse Subjects
-                  </CardTitle>
-                  <CardDescription>View all available subjects for this semester</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <p className="text-sm text-muted-foreground mb-2">
-                    {subjectCount} subject(s) available
-                  </p>
-                  <Button variant="ghost" className="p-0 h-auto text-accent hover:text-accent/80">
-                    View subjects <ArrowRight className="ml-2 w-4 h-4" />
-                  </Button>
-                </CardContent>
-              </Card>
-
-              <Card className="hover:shadow-md transition-shadow cursor-pointer" onClick={() => navigate('/profile')}>
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2 text-lg">
-                    <Users className="w-5 h-5 text-accent" />
-                    Your Profile
-                  </CardTitle>
-                  <CardDescription>Update your personal information</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <p className="text-sm text-muted-foreground mb-2">
-                    {user?.department || 'Department not set'}
-                  </p>
-                  <Button variant="ghost" className="p-0 h-auto text-accent hover:text-accent/80">
-                    Edit profile <ArrowRight className="ml-2 w-4 h-4" />
-                  </Button>
-                </CardContent>
-              </Card>
-            </div>
-          </>
-        )}
+          {/* Right: timetable */}
+          <section className="space-y-4">
+            <h2 className="text-lg font-semibold flex items-center gap-2"><CalendarDays className="w-5 h-5 text-accent" /> Timetable</h2>
+            <TimetableDashboard />
+          </section>
+        </div>
       </div>
     </DashboardLayout>
   );

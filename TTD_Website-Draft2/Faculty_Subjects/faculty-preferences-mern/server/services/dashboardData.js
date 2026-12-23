@@ -63,3 +63,56 @@ export const attention = ({ slots, faculty, day, periodCount, maxPerDay, tentati
   }));
   return { noPeriods, heavy, tentative, freeToday };
 };
+
+// Subjects given to a faculty member in subject allocation that have none of their periods in the timetable yet.
+// allocations: [{ subjectId, code, name, semesterNumber, teacherId, teacherName }]
+export const notPlaced = ({ allocations, slots, semType }) => {
+  const odd = semType !== 'Even';
+  return allocations
+    .filter((a) => !a.semesterNumber || (a.semesterNumber % 2 === 1) === odd)
+    .filter((a) => !slots.some((s) => mine(s, a.teacherId) && ((s.subject && idOf(s.subject) === String(a.subjectId)) || (s.courseCode && s.courseCode === a.code))))
+    .map((a) => ({ subject: a.name, code: a.code, teacher: a.teacherName }));
+};
+
+// Per class: how many of the scheme's courses (an elective group counts once) have at least one period in the timetable
+export const completion = ({ classes, slots, scheme }) => {
+  const out = [];
+  for (const c of classes) {
+    const courses = scheme(c.semKey)?.courses || [];
+    if (!courses.length) continue;
+    const keyOf = (x) => (x.group ? `g:${x.group}:${x.type === 'lab' ? 'lab' : 'th'}` : x.code);
+    const all = new Set(courses.map(keyOf));
+    for (const sec of c.sections) {
+      const have = slots.filter((s) => s.semKey === c.semKey && (s.section === sec || s.section === 'ALL'));
+      const done = new Set();
+      for (const x of courses) {
+        if (have.some((s) => (x.group ? s.group === x.group && (x.type === 'lab') === (s.kind === 'lab') : s.courseCode === x.code))) done.add(keyOf(x));
+      }
+      out.push({ label: `${c.semKey} Sem ${sec}`, done: done.size, total: all.size });
+    }
+  }
+  return out;
+};
+
+const clean = (n = '') => String(n).replace(/\s+/g, ' ').trim();
+
+// The courses a faculty member teaches this semester (from the course-coordinator blocks), with the sections they take,
+// periods per week and the department / college level coordinators.
+export const mySubjects = ({ blocks, slots, meId, myName }) => {
+  const name = clean(myName).toLowerCase();
+  const out = [];
+  for (const b of blocks) {
+    for (const r of b.rows) {
+      const secs = Object.entries(r.sections || {}).filter(([, names]) => names.some((n) => clean(n).toLowerCase().startsWith(name))).map(([sec]) => sec);
+      if (!secs.length) continue;
+      const seen = new Set();
+      for (const s of slots) {
+        if (!mine(s, meId) || s.semKey !== r.semKey) continue;
+        const code = s.courseCode || s.subject?.code || '';
+        if (r.code ? code === r.code : clean(s.title) === clean(r.title).replace(/ \(.*\)$/, '') || clean(s.title) === clean(r.title)) seen.add(`${s.day}-${s.period}`);
+      }
+      out.push({ semKey: r.semKey, code: r.code, title: r.title, type: r.type, group: r.group, sections: secs.filter((x) => x !== 'ALL'), periods: seen.size, dept: r.dept || null, college: r.college || null });
+    }
+  }
+  return out;
+};
