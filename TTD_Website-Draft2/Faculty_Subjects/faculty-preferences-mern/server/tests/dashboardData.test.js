@@ -37,3 +37,25 @@ test('attention: idle faculty, full days, free today', () => {
   assert.deepEqual(r.freeToday[0].names, ['B']);
   assert.deepEqual(r.freeToday[5].names, ['A', 'B']);
 });
+
+import { notPlaced, completion } from '../services/dashboardData.js';
+
+test('allocated but not placed: only subjects with no period for that teacher, current semester parity', () => {
+  const allocations = [
+    { subjectId: 's1', code: 'C1', name: 'DAA', semesterNumber: 5, teacherId: 'f1', teacherName: 'A' },
+    { subjectId: 's2', code: 'C2', name: 'OS', semesterNumber: 5, teacherId: 'f1', teacherName: 'A' },
+    { subjectId: 's3', code: 'C3', name: 'DM', semesterNumber: 4, teacherId: 'f1', teacherName: 'A' },
+  ];
+  const slots = [{ day: 0, period: 1, faculty: ['f1'], subject: 's1' }];
+  assert.deepEqual(notPlaced({ allocations, slots, semType: 'Odd' }).map((x) => x.code), ['C2']);
+  assert.deepEqual(notPlaced({ allocations, slots, semType: 'Even' }).map((x) => x.code), ['C3']);
+  // placed by scheme course code also counts
+  assert.equal(notPlaced({ allocations, slots: [{ faculty: ['f1'], courseCode: 'C2' }], semType: 'Odd' }).length, 1);
+});
+
+test('completion: scheme courses with a period, elective group counted once', () => {
+  const scheme = () => ({ courses: [{ code: 'A', type: 'core' }, { code: 'B', type: 'core' }, { code: 'E1', type: 'pe', group: 'PE-I' }, { code: 'E2', type: 'pe', group: 'PE-I' }] });
+  const slots = [{ semKey: 'IV', section: 'IT-1', courseCode: 'A' }, { semKey: 'IV', section: 'IT-1', courseCode: 'E2', group: 'PE-I', kind: 'elective' }];
+  const r = completion({ classes: [{ semKey: 'IV', sections: ['IT-1', 'IT-2'] }], slots, scheme });
+  assert.deepEqual(r, [{ label: 'IV Sem IT-1', done: 2, total: 3 }, { label: 'IV Sem IT-2', done: 0, total: 3 }]);
+});

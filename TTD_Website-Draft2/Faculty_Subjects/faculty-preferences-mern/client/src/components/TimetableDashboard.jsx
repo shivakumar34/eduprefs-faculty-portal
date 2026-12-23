@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, BellRing, CalendarDays, Clock, Download } from 'lucide-react';
+import { AlertTriangle, BellRing, CalendarDays, ChevronDown, Clock, Download } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card';
 import { Button } from './ui/button';
 import api from '../utils/api';
@@ -64,6 +64,19 @@ function MyDay({ d }) {
   );
 }
 
+// One-line toggle that opens a list, so the card stays short
+function Fold({ title, children, ok, okText }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="border rounded-md">
+      <button type="button" onClick={() => setOpen(!open)} className="w-full flex items-center justify-between px-3 py-2 text-sm font-medium">
+        <span>{title}</span><ChevronDown className={`w-4 h-4 transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && <div className="px-3 pb-3">{ok ? <p className="text-sm text-green-700">{okText}</p> : children}</div>}
+    </div>
+  );
+}
+
 function Attention({ d }) {
   const a = d.attention;
   const [open, setOpen] = useState(null);
@@ -92,6 +105,18 @@ function Attention({ d }) {
             ))}
           </div>
         )}
+        <Fold title={`Allocated but not placed (${a.notPlaced.length})`} ok={!a.notPlaced.length} okText="Every allocated subject has periods in the timetable.">
+          {a.notPlaced.map((n, i) => <div key={i} className="text-sm py-0.5"><span className="font-medium">{n.subject}</span> <span className="text-muted-foreground">({n.code})</span> · {n.teacher}</div>)}
+        </Fold>
+        <Fold title={`Class completion (${a.completion.filter((c) => c.done >= c.total).length} of ${a.completion.length} classes done)`} ok={!a.completion.length} okText="No scheme loaded for these classes.">
+          {a.completion.map((c) => (
+            <div key={c.label} className="flex items-center gap-2 text-sm py-0.5">
+              <span className="w-28 shrink-0">{c.label}</span>
+              <div className="flex-1 h-2 rounded bg-muted overflow-hidden"><div className={`h-full ${c.done >= c.total ? 'bg-green-600' : 'bg-primary'}`} style={{ width: `${c.total ? (c.done / c.total) * 100 : 0}%` }} /></div>
+              <span className="w-12 text-right text-xs text-muted-foreground">{c.done}/{c.total}</span>
+            </div>
+          ))}
+        </Fold>
         {free && (
           <div>
             <div className="text-sm font-medium mb-1">Free faculty today ({d.today?.name}), for substitutions</div>
@@ -124,7 +149,7 @@ export default function TimetableDashboard() {
   const hasMine = d.totalPeriods > 0 || d.recentChanges?.length > 0;
   if (!hasMine && !d.attention) return null;
   return (
-    <div className={`grid gap-4 ${hasMine && d.attention ? 'lg:grid-cols-2' : ''}`}>
+    <div className="space-y-4">
       {d.attention && <Attention d={d} />}
       {hasMine && <MyDay d={d} />}
     </div>
