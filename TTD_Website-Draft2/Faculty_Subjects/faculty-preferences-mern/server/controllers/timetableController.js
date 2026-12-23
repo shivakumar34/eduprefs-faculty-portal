@@ -30,6 +30,8 @@ import { orderFaculty, isItFaculty } from '../services/timetableFacultyOrder.js'
 import { SUBJECT_HINTS, firstYearFromSlots, labsState, cleanLabs, buildFirstYearLabsWorkbook } from '../services/firstYearLabs.js';
 import { isRelieved } from '../services/facultyOrder.js';
 import { diffBlocks, changeMailText } from '../services/changeLog.js';
+import { dayFor, weekLoad, periodNow, attention } from '../services/dashboardData.js';
+import { isTentative } from '../services/classroomNotice.js';
 import TimetableChange from '../models/TimetableChange.js';
 import { planImport, buildTemplate } from '../services/timetableImport.js';
 import { isValidSignature } from '../services/timetableImages.js';
@@ -739,6 +741,48 @@ export const mailSend = async (req, res, next) => {
     res.json({ success: true, data: { to, files: attachments.length } });
   } catch (e) {
     if (/^(Mail server|Type the|Mail server address)|SMTP|Invalid login|ECONN|EAUTH|ETIMEDOUT|Greeting|Username and Password|ENOTFOUND/i.test(String(e.message))) return res.status(502).json({ success: false, message: `Mail server: ${e.message}` });
+    next(e);
+  }
+};
+
+// @desc   Timetable facts for the dashboard: my day today and week load (everyone), what needs attention (timetable in-charge)
+// @route  GET /api/timetable/dashboard
+export const dashboardTimetable = async (req, res, next) => {
+  try {
+    const sc = scope(req.query);
+    const meta = buildMeta(req.query);
+    const ist = new Date(Date.now() + 5.5 * 3600 * 1000);
+    const dow = ist.getUTCDay(); // 0 = Sunday
+    const day = dow === 0 ? null : dow - 1; // 0 = Monday ... 5 = Saturday
+    const minutes = ist.getUTCHours() * 60 + ist.getUTCMinutes();
+    const slots = await loadScope(sc);
+    const me = String(req.user._id);
+    const load = weekLoad(slots, me);
+    const data = {
+      academicYear: sc.academicYear,
+      semType: sc.semType,
+      days: meta.days,
+      periods: meta.periods,
+      today: day == null ? null : { day, name: meta.days[day], blocks: dayFor({ slots, meId: me, day, periods: meta.periods }), ...periodNow(meta.periods, minutes) },
+      load,
+      totalPeriods: load.reduce((a, b) => a + b, 0),
+      recentChanges: (await TimetableChange.find({ ...sc, faculty: req.user._id, notifiedAt: { $gte: new Date(Date.now() - 7 * 864e5) } }).sort({ notifiedAt: -1 }).limit(6).lean())
+        .map((c) => ({ action: c.action, before: c.before, after: c.after, at: c.notifiedAt })),
+    };
+    if (hasAccess(req.user, 'timetable')) {
+      const [settings, faculty, pend] = await Promise.all([loadSettings(sc), orderedFaculty('fullName'), TimetableChange.find({ ...sc, notifiedAt: { $exists: false } }).select('faculty').lean()]);
+      const relieved = new Set((settings.workloadExclude || []).map(String));
+      const it = faculty.filter((f) => f.group === 'it' && !relieved.has(String(f._id)) && !isRelieved(f.fullName));
+      const rooms = Object.fromEntries((settings.classes || []).filter((c) => c.room).map((c) => [`${c.semKey}|${c.section}`, c.room]));
+      const tentative = classesFor(sc.semType, false).filter((c) => !String(c.semKey).startsWith('M.Tech')).flatMap((c) => c.sections.filter((sec) => isTentative(rooms[`${c.semKey}|${sec}`])).map((sec) => `${c.semKey} Sem ${sec}`));
+      data.attention = {
+        ...attention({ slots, faculty: it, day, periodCount: meta.periodsPerDay, maxPerDay: meta.maxPeriodsPerDay, tentative }),
+        pendingEdits: pend.length,
+        pendingFaculty: new Set(pend.map((x) => String(x.faculty))).size,
+      };
+    }
+    res.json({ success: true, data });
+  } catch (e) {
     next(e);
   }
 };

@@ -14,6 +14,7 @@ import {
   mailRecipients,
   mailSend,
   pendingChanges,
+  dashboardTimetable,
   notifyChange,
   dismissChanges,
   saveMySender,
@@ -105,6 +106,7 @@ router.get('/mail/recipients', requireAccess('timetable'), mailRecipients);
 router.put('/mail/my-sender', requireAccess('timetable'), saveMySender);
 router.delete('/mail/my-sender', requireAccess('timetable'), deleteMySender);
 router.post('/mail/send', requireAccess('timetable'), mailSend);
+router.get('/dashboard', dashboardTimetable);
 router.get('/changes', requireAccess('timetable'), pendingChanges);
 router.post('/changes/notify', requireAccess('timetable'), notifyChange);
 router.post('/changes/dismiss', requireAccess('timetable'), dismissChanges);

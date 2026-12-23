@@ -1,0 +1,39 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { periodRange, periodNow, dayFor, weekLoad, attention } from '../services/dashboardData.js';
+
+const periods = [{ n: 1, label: '9:10-10:10' }, { n: 2, label: '10:10-11:10' }, { n: 3, label: '11:15-12:15' }, { n: 4, label: '1:00-2:00' }, { n: 5, label: '2:00-3:00' }, { n: 6, label: '3:05-4:05' }];
+const s = (o) => ({ day: 0, kind: 'theory', title: 'DAA', semKey: 'V', section: 'IT-2', blockId: 'a', faculty: ['f1'], ...o });
+
+test('afternoon labels convert to 24h minutes', () => {
+  assert.deepEqual(periodRange('9:10-10:10'), [550, 610]);
+  assert.deepEqual(periodRange('1:00-2:00'), [780, 840]);
+});
+
+test('current and next period', () => {
+  assert.deepEqual(periodNow(periods, 560), { current: 1, next: 2 });
+  assert.deepEqual(periodNow(periods, 12 * 60 + 30), { current: null, next: 4 });
+  assert.deepEqual(periodNow(periods, 17 * 60), { current: null, next: null });
+});
+
+test('a lab block is one row with its full time range', () => {
+  const slots = [s({ period: 4, kind: 'lab', blockId: 'L', room: 'IT-LAB-2', batch: 'B1' }), s({ period: 5, kind: 'lab', blockId: 'L', room: 'IT-LAB-2', batch: 'B1' }), s({ period: 1, blockId: 'T' })];
+  const d = dayFor({ slots, meId: 'f1', day: 0, periods });
+  assert.equal(d.length, 2);
+  assert.equal(d[1].time, '1:00-3:00');
+  assert.equal(d[1].room, 'IT-LAB-2');
+});
+
+test('week load counts a combined period once', () => {
+  assert.deepEqual(weekLoad([s({ period: 1 }), s({ period: 1, blockId: 'b', section: 'IT-3' })], 'f1'), [1, 0, 0, 0, 0, 0]);
+});
+
+test('attention: idle faculty, full days, free today', () => {
+  const faculty = [{ _id: 'f1', fullName: 'A' }, { _id: 'f2', fullName: 'B' }];
+  const slots = [1, 2, 3, 4, 5].map((p) => s({ period: p, blockId: `x${p}` }));
+  const r = attention({ slots, faculty, day: 0, periodCount: 6, maxPerDay: 5, tentative: ['V SEM IT-3'] });
+  assert.deepEqual(r.noPeriods, ['B']);
+  assert.deepEqual(r.heavy, [{ name: 'A', day: 0, n: 5 }]);
+  assert.deepEqual(r.freeToday[0].names, ['B']);
+  assert.deepEqual(r.freeToday[5].names, ['A', 'B']);
+});
