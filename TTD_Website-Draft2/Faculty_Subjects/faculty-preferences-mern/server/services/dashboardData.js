@@ -116,3 +116,22 @@ export const mySubjects = ({ blocks, slots, meId, myName }) => {
   }
   return out;
 };
+
+// Every faculty member, period by period, for one day: what they are doing, or free (null).
+export const departmentToday = ({ slots, faculty, day, periodCount, nowPeriod }) => {
+  if (day == null) return { rows: [], teachingNow: 0, freeNow: 0, freeNowNames: [] };
+  const rows = faculty.map((f) => {
+    const cells = Array.from({ length: periodCount }, (_, i) => {
+      const s = slots.find((x) => x.day === day && x.period === i + 1 && mine(x, f._id));
+      if (!s) return null;
+      const cls = s.kind === 'external'
+        ? [s.serviceDept, s.serviceSem && `${s.serviceSem} Sem`, s.serviceSection].filter(Boolean).join(' ')
+        : [s.semKey && `${s.semKey} Sem`, s.section, s.batch].filter(Boolean).join(' ');
+      return { title: s.title, kind: s.kind, cls, room: s.room || '' };
+    });
+    return { id: String(f._id), name: f.fullName, cells, busy: cells.filter(Boolean).length };
+  });
+  const teachingNow = nowPeriod ? rows.filter((r) => r.cells[nowPeriod - 1]).length : 0;
+  const freeNowNames = nowPeriod ? rows.filter((r) => !r.cells[nowPeriod - 1]).map((r) => r.name) : [];
+  return { rows, teachingNow, freeNow: freeNowNames.length, freeNowNames };
+};

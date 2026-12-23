@@ -4,7 +4,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../co
 import { Button } from '../components/ui/button';
 import { useNavigate, Navigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import TimetableDashboard from '../components/TimetableDashboard';
+import TimetableDashboard, { DepartmentToday, useTimetableDashboard } from '../components/TimetableDashboard';
 import api from '../utils/api';
 import { BookOpen, Users, ListOrdered, BarChart3, ArrowRight, CheckCircle2, Clock, CalendarDays, ChevronDown } from 'lucide-react';
 
@@ -41,6 +41,7 @@ export default function Dashboard() {
   const [userPreference, setUserPreference] = useState(null);
   const [allocations, setAllocations] = useState([]);
   const [loading, setLoading] = useState(true);
+  const tt = useTimetableDashboard();
 
   useEffect(() => {
     if (isStaff) { setLoading(false); return; } // office accounts have no faculty dashboard
@@ -188,9 +189,11 @@ export default function Dashboard() {
           {/* Right: timetable */}
           <section className="space-y-4">
             <h2 className="text-lg font-semibold flex items-center gap-2"><CalendarDays className="w-5 h-5 text-accent" /> Timetable</h2>
-            <TimetableDashboard />
+            <TimetableDashboard d={tt} />
           </section>
         </div>
+
+        {tt?.department && <DepartmentToday d={tt} />}
       </div>
     </DashboardLayout>
   );

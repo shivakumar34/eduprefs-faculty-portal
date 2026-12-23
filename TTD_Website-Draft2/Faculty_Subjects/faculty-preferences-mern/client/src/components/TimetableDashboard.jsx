@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, BellRing, BookMarked, CalendarDays, ChevronDown, Clock, Download, UserCheck } from 'lucide-react';
+import { AlertTriangle, BellRing, BookMarked, CalendarDays, ChevronDown, Clock, Download, UserCheck, Users } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card';
 import { Button } from './ui/button';
 import { FreeFacultyDialog } from './FreeFacultyDialog';
@@ -194,7 +194,7 @@ function MySubjects({ d }) {
 }
 
 // Timetable cards for the dashboard. Quietly shows nothing if the timetable cannot be loaded.
-export default function TimetableDashboard() {
+export function useTimetableDashboard() {
   const [d, setD] = useState(null);
   useEffect(() => {
     api.get('/timetable/meta')
@@ -202,6 +202,66 @@ export default function TimetableDashboard() {
       .then((r) => setD(r.data.data))
       .catch(() => setD(null));
   }, []);
+  return d;
+}
+
+const CELL = { lab: 'bg-violet-50', project: 'bg-violet-50', external: 'bg-sky-50', blocked: 'bg-slate-100' };
+
+// For the HOD and the in-charge: every faculty member, period by period, for today
+export function DepartmentToday({ d }) {
+  const dep = d.department;
+  const now = d.today?.current;
+  const [q, setQ] = useState('');
+  const rows = dep.rows.filter((r) => r.name.toLowerCase().includes(q.toLowerCase()));
+  return (
+    <Card>
+      <CardHeader className="pb-2">
+        <CardTitle className="flex items-center gap-2 text-lg"><Users className="w-5 h-5 text-accent" /> Department today{d.today ? ` (${d.today.name})` : ''}</CardTitle>
+        <CardDescription>
+          {!d.today ? 'Sunday: no classes.' : now ? `Right now (period ${now}): ${dep.teachingNow} in class, ${dep.freeNow} free.` : 'No class is running at this moment. Free periods are shaded green.'}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {now && dep.freeNow > 0 && (
+          <div className="text-sm"><span className="font-medium">Free now:</span> {dep.freeNowNames.join(', ')}</div>
+        )}
+        {d.today && (
+          <>
+            <input className="h-8 w-60 rounded-md border border-input bg-background px-2 text-sm" placeholder="Find a faculty member" value={q} onChange={(e) => setQ(e.target.value)} />
+            <div className="overflow-x-auto">
+              <table className="text-xs border w-full min-w-[720px]">
+                <thead className="bg-muted">
+                  <tr>
+                    <th className="border p-1.5 text-left">Faculty</th>
+                    {d.periods.map((p) => (
+                      <th key={p.n} className={`border p-1.5 ${now === p.n ? 'bg-primary text-primary-foreground' : ''}`}>P{p.n}<div className="font-normal">{p.label}</div></th>
+                    ))}
+                    <th className="border p-1.5">Periods</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((r) => (
+                    <tr key={r.id}>
+                      <td className="border p-1.5 font-medium whitespace-nowrap">{r.name}</td>
+                      {r.cells.map((c, i) => (
+                        <td key={i} className={`border p-1.5 align-top ${c ? CELL[c.kind] || '' : 'bg-green-50 text-green-700'} ${now === i + 1 ? 'ring-2 ring-inset ring-primary' : ''}`}>
+                          {c ? (<><div className="font-semibold">{c.title}</div><div className="text-muted-foreground">{[c.cls, c.room && `Rm ${c.room}`].filter(Boolean).join(' · ')}</div></>) : 'Free'}
+                        </td>
+                      ))}
+                      <td className="border p-1.5 text-center">{r.busy}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+export default function TimetableDashboard({ d }) {
   if (!d) return null;
   const hasMine = d.totalPeriods > 0 || d.recentChanges?.length > 0;
   if (!hasMine && !d.attention) return null;
