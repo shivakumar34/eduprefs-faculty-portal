@@ -29,6 +29,8 @@ import TimetableFacultyOrder from '../models/TimetableFacultyOrder.js';
 import { orderFaculty, isItFaculty } from '../services/timetableFacultyOrder.js';
 import { SUBJECT_HINTS, firstYearFromSlots, labsState, cleanLabs, buildFirstYearLabsWorkbook } from '../services/firstYearLabs.js';
 import { isRelieved } from '../services/facultyOrder.js';
+import { diffBlocks, changeMailText } from '../services/changeLog.js';
+import TimetableChange from '../models/TimetableChange.js';
 import { planImport, buildTemplate } from '../services/timetableImport.js';
 import { isValidSignature } from '../services/timetableImages.js';
 import { getAcademicYear } from '../utils/academicYear.js';
@@ -105,6 +107,16 @@ const plain = (s) => ({
   faculty: (s.faculty || []).map((f) => (f && f._id ? String(f._id) : String(f))),
   subject: s.subject && s.subject._id ? String(s.subject._id) : s.subject ? String(s.subject) : null,
 });
+
+// Remember which faculty an edit touched (for "Notify faculty of changes"). Never blocks the edit itself.
+const logChanges = async (sc, before, after, by) => {
+  try {
+    const rows = diffBlocks(before, after);
+    if (rows.length) await TimetableChange.insertMany(rows.map((r) => ({ ...sc, ...r, by })));
+  } catch (e) {
+    console.error('change log failed:', e.message);
+  }
+};
 
 const loadScope = async (sc) =>
   (
@@ -214,8 +226,10 @@ export const placeBlock = async (req, res, next) => {
       return res.status(409).json({ success: false, needsConfirm: true, errors: [], warnings, message: warnings[0].message });
     }
 
+    const before = replaceBlockId ? existing.filter((x) => x.blockId === replaceBlockId) : [];
     if (replaceBlockId) await TimetableSlot.deleteMany({ ...sc, blockId: replaceBlockId });
     const created = await TimetableSlot.insertMany(proposed.map((p) => ({ ...p, createdBy: req.user._id })));
+    await logChanges(sc, before, created.map((c) => plain(c.toObject())), req.user._id);
     res.status(201).json({ success: true, blockId, count: created.length, warnings });
   } catch (e) {
     next(e);
@@ -225,7 +239,9 @@ export const placeBlock = async (req, res, next) => {
 // @route DELETE /api/timetable/block/:blockId   (admin)
 export const deleteBlock = async (req, res, next) => {
   try {
+    const old = (await TimetableSlot.find({ blockId: req.params.blockId }).lean()).map(plain);
     const r = await TimetableSlot.deleteMany({ blockId: req.params.blockId });
+    if (old.length) await logChanges({ academicYear: old[0].academicYear, semType: old[0].semType }, old, [], req.user._id);
     res.json({ success: true, deleted: r.deletedCount });
   } catch (e) {
     next(e);
@@ -685,6 +701,64 @@ export const mailSend = async (req, res, next) => {
     if (/^(Mail server|Type the|Mail server address)|SMTP|Invalid login|ECONN|EAUTH|ETIMEDOUT|Greeting|Username and Password|ENOTFOUND/i.test(String(e.message))) return res.status(502).json({ success: false, message: `Mail server: ${e.message}` });
     next(e);
   }
+};
+
+// ---- Tell faculty their timetable changed -----------------------------------------------------
+// @route GET /api/timetable/changes?academicYear&semType   -> pending (not yet mailed) changes, grouped by faculty
+export const pendingChanges = async (req, res, next) => {
+  try {
+    const sc = scope(req.query);
+    const rows = await TimetableChange.find({ ...sc, notifiedAt: { $exists: false } }).sort({ createdAt: 1 }).populate('faculty', 'fullName email').lean();
+    const by = new Map();
+    for (const r of rows) {
+      if (!r.faculty) continue;
+      const k = String(r.faculty._id);
+      if (!by.has(k)) by.set(k, { id: k, fullName: r.faculty.fullName, email: r.faculty.email || '', entries: [] });
+      by.get(k).entries.push({ action: r.action, before: r.before, after: r.after, at: r.createdAt });
+    }
+    res.json({ success: true, data: [...by.values()].sort((a, b) => a.fullName.localeCompare(b.fullName)) });
+  } catch (e) { next(e); }
+};
+
+// @route POST /api/timetable/changes/notify  body { academicYear, semType, facultyId, note, testTo, sender, custom }
+// Mails one faculty member their pending changes, then marks them as told (a test mail marks nothing).
+export const notifyChange = async (req, res, next) => {
+  try {
+    const b = req.body || {};
+    const sc = scope(b);
+    const who = await User.findById(b.facultyId).select('fullName email').lean();
+    if (!who) return res.status(404).json({ success: false, message: 'Faculty not found' });
+    const pending = await TimetableChange.find({ ...sc, faculty: who._id, notifiedAt: { $exists: false } }).sort({ createdAt: 1 }).lean();
+    if (!pending.length) return res.status(400).json({ success: false, message: `${who.fullName}: no pending changes` });
+    const to = String(b.testTo || who.email || '').trim();
+    if (!/^\S+@\S+\.\S+$/.test(to)) return res.status(400).json({ success: false, message: `${who.fullName}: no valid email address` });
+    const custom = await customFor(req, b);
+    const subject = `Change in your timetable ${sc.academicYear} ${sc.semType} semester - Dept. of IT`;
+    await sendMail({
+      to,
+      subject: b.testTo ? `[TEST] ${subject}` : subject,
+      text: changeMailText(who.fullName, pending, { portalUrl: process.env.CLIENT_URL || 'https://eduprefs.vercel.app', note: b.note }),
+      replyTo: req.user?.email,
+      sender: b.sender && b.sender !== 'me' ? String(b.sender) : undefined,
+      custom,
+    });
+    if (!b.testTo) await TimetableChange.updateMany({ _id: { $in: pending.map((p) => p._id) } }, { $set: { notifiedAt: new Date() } });
+    res.json({ success: true, data: { to, changes: pending.length } });
+  } catch (e) {
+    if (/^(Mail server|Type the|Mail server address)|SMTP|Invalid login|ECONN|EAUTH|ETIMEDOUT|Greeting|Username and Password|ENOTFOUND/i.test(String(e.message))) return res.status(502).json({ success: false, message: `Mail server: ${e.message}` });
+    next(e);
+  }
+};
+
+// @route POST /api/timetable/changes/dismiss  body { academicYear, semType, facultyId? }  -> mark as told without mailing
+export const dismissChanges = async (req, res, next) => {
+  try {
+    const b = req.body || {};
+    const q = { ...scope(b), notifiedAt: { $exists: false } };
+    if (b.facultyId) q.faculty = b.facultyId;
+    const r = await TimetableChange.updateMany(q, { $set: { notifiedAt: new Date() } });
+    res.json({ success: true, data: { cleared: r.modifiedCount } });
+  } catch (e) { next(e); }
 };
 
 // @desc   Excel template to fill in and import (any logged-in admin)

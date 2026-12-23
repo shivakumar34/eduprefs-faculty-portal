@@ -5,6 +5,7 @@ import { DashboardLayout } from '../components/DashboardLayout';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
 import { Input } from '../components/ui/input';
+import ChangeNotifyPanel from '../components/ChangeNotifyPanel';
 import api from '../utils/api';
 
 const selectCls = 'h-9 rounded-md border border-input bg-background px-2 text-sm';
@@ -127,6 +128,9 @@ export default function MailTimetablesPage() {
             <input type="checkbox" checked={sel.firstYear === '1'} onChange={(e) => change({ ...sel, firstYear: e.target.checked ? '1' : '' })} /> Include first year
           </label>
         </div>
+
+        <ChangeNotifyPanel sel={sel} canSend={canSend} testTo={testTo}
+          mailOpts={{ sender: sender === 'typed' ? undefined : sender || undefined, custom: sender === 'typed' ? { host: box.host, port: box.port, user: box.user, pass: box.pass } : undefined }} />
 
         <Card>
           <CardHeader>
