@@ -35,19 +35,19 @@ export async function buildMasterWorkbook({ meta, rows, academicYear, semType, d
   const tail0 = 2 + nDays * DAYW; // first tail column
   const last = tail0 + TAIL.length - 1;
 
-  ws.getColumn(1).width = 26;
+  ws.getColumn(1).width = 30;
   for (let d = 0; d < nDays; d++) {
-    for (let p = 1; p <= per; p++) ws.getColumn(col(d, p)).width = 12;
+    for (let p = 1; p <= per; p++) ws.getColumn(col(d, p)).width = 15;
     ws.getColumn(lunchCol(d)).width = 4;
     ws.getColumn(2 + d * DAYW + per + 1).width = 1.5;
   }
   ws.getColumn(tail0 - 1).width = 1.5;
-  for (let t = 0; t < TAIL.length; t++) ws.getColumn(tail0 + t).width = 10;
+  for (let t = 0; t < TAIL.length; t++) ws.getColumn(tail0 + t).width = 12;
 
   const put = (r, c, v, o = {}) => {
     const x = ws.getCell(r, c);
     x.value = v;
-    x.font = { bold: !!o.bold, size: o.size || 9 };
+    x.font = { name: 'Cambria', bold: !!o.bold, size: o.size || 12 };
     x.alignment = { horizontal: o.left ? 'left' : 'center', vertical: 'middle', wrapText: true, textRotation: o.rotate };
     if (!o.noBorder) x.border = BORDER;
     if (o.fill) x.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: o.fill } };
@@ -63,25 +63,25 @@ export async function buildMasterWorkbook({ meta, rows, academicYear, semType, d
   title(3, `Master Time Table for AY: ${academicYear} ${semType} Semester`, 12);
 
   // headings: day names over the periods, then the period times
-  put(5, 1, 'Day', { bold: true, size: 11 });
+  put(5, 1, 'Day', { bold: true, size: 12 });
   put(6, 1, 'Name of the Faculty', { bold: true });
   for (let d = 0; d < nDays; d++) {
     ws.mergeCells(5, col(d, 1), 5, col(d, per));
     // the lunch column sits inside the merged day heading
-    put(5, col(d, 1), meta.days[d], { bold: true, size: 11 });
-    for (let p = 1; p <= per; p++) put(6, col(d, p), meta.periods[p - 1].label, { bold: true, size: 8 });
+    put(5, col(d, 1), meta.days[d], { bold: true, size: 12 });
+    for (let p = 1; p <= per; p++) put(6, col(d, p), meta.periods[p - 1].label, { bold: true, size: 10 });
     put(6, lunchCol(d), 'L', { bold: true });
   }
   ws.getRow(5).height = 22;
-  ws.getRow(6).height = 26;
+  ws.getRow(6).height = 32;
   ws.mergeCells(5, tail0, 5, last);
-  put(5, tail0, 'Work load', { bold: true, size: 11 });
-  TAIL.forEach((h, i) => put(6, tail0 + i, h, { bold: true, size: 8 }));
+  put(5, tail0, 'Work load', { bold: true, size: 12 });
+  TAIL.forEach((h, i) => put(6, tail0 + i, h, { bold: true, size: 10 }));
 
   const first = 7;
   rows.forEach((row, i) => {
     const r = first + i;
-    ws.getRow(r).height = 36;
+    ws.getRow(r).height = 46;
     put(r, 1, `${clean(row.f.fullName)}`, { left: true, bold: true });
     for (let d = 0; d < nDays; d++) {
       const day = row.rows[d];
