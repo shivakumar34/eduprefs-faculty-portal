@@ -2,6 +2,7 @@ import { subjectAbbr } from '../services/subjectAbbr.js';
 import JSZip from 'jszip';
 import { freeFacultyForSlot } from '../services/freeFaculty.js';
 import { packFor, mailText } from '../services/mailPack.js';
+import { decryptSecret, encryptSecret, canRemember, cleanMailbox } from '../services/mailSecrets.js';
 import { sendMail, mailConfigured, mailFrom, publicSenders } from '../services/mailer.js';
 import { hasAccess, canViewTimetable, labScope } from '../services/access.js';
 import { workloadOf } from '../services/timetableLayout.js';
@@ -28,6 +29,8 @@ import TimetableFacultyOrder from '../models/TimetableFacultyOrder.js';
 import { orderFaculty, isItFaculty } from '../services/timetableFacultyOrder.js';
 import { SUBJECT_HINTS, firstYearFromSlots, labsState, cleanLabs, buildFirstYearLabsWorkbook } from '../services/firstYearLabs.js';
 import { isRelieved } from '../services/facultyOrder.js';
+import { diffBlocks, changeMailText } from '../services/changeLog.js';
+import TimetableChange from '../models/TimetableChange.js';
 import { planImport, buildTemplate } from '../services/timetableImport.js';
 import { isValidSignature } from '../services/timetableImages.js';
 import { getAcademicYear } from '../utils/academicYear.js';
@@ -104,6 +107,50 @@ const plain = (s) => ({
   faculty: (s.faculty || []).map((f) => (f && f._id ? String(f._id) : String(f))),
   subject: s.subject && s.subject._id ? String(s.subject._id) : s.subject ? String(s.subject) : null,
 });
+
+// Remember which faculty an edit touched (for "Notify faculty of changes"). Never blocks the edit itself.
+const logChanges = async (sc, before, after, by) => {
+  try {
+    const rows = diffBlocks(before, after);
+    return rows.length ? await TimetableChange.insertMany(rows.map((r) => ({ ...sc, ...r, by }))) : [];
+  } catch (e) {
+    console.error('change log failed:', e.message);
+    return [];
+  }
+};
+
+// The in-charge ticked "mail the affected faculty" on this edit: send now, using their saved mailbox if they have one,
+// otherwise the server's default sender. Never fails the edit; the result says who could not be mailed.
+const notifyNow = async (sc, docs, req) => {
+  const out = { sent: 0, failed: [] };
+  if (!docs.length) return out;
+  try {
+    const me = await User.findById(req.user._id).select('+mailSender').lean();
+    const custom = me?.mailSender?.passEnc ? await customFor(req, { sender: 'me' }) : null;
+    if (!custom && !mailConfigured()) return { ...out, failed: ['mail is not set up on the server'] };
+    const users = await User.find({ _id: { $in: [...new Set(docs.map((d) => String(d.faculty)))] } }).select('fullName email').lean();
+    for (const u of users) {
+      const mine = docs.filter((d) => String(d.faculty) === String(u._id));
+      try {
+        if (!/^\S+@\S+\.\S+$/.test(u.email || '')) throw new Error('no email');
+        await sendMail({
+          to: u.email,
+          subject: `Change in your timetable ${sc.academicYear} ${sc.semType} semester - Dept. of IT`,
+          text: changeMailText(u.fullName, mine, { portalUrl: process.env.CLIENT_URL || 'https://eduprefs.vercel.app' }),
+          replyTo: req.user?.email,
+          custom,
+        });
+        await TimetableChange.updateMany({ _id: { $in: mine.map((m) => m._id) } }, { $set: { notifiedAt: new Date() } });
+        out.sent += 1;
+      } catch (e) {
+        out.failed.push(u.fullName);
+      }
+    }
+  } catch (e) {
+    out.failed.push(e.message);
+  }
+  return out;
+};
 
 const loadScope = async (sc) =>
   (
@@ -213,9 +260,12 @@ export const placeBlock = async (req, res, next) => {
       return res.status(409).json({ success: false, needsConfirm: true, errors: [], warnings, message: warnings[0].message });
     }
 
+    const before = replaceBlockId ? existing.filter((x) => x.blockId === replaceBlockId) : [];
     if (replaceBlockId) await TimetableSlot.deleteMany({ ...sc, blockId: replaceBlockId });
     const created = await TimetableSlot.insertMany(proposed.map((p) => ({ ...p, createdBy: req.user._id })));
-    res.status(201).json({ success: true, blockId, count: created.length, warnings });
+    const logged = await logChanges(sc, before, created.map((c) => plain(c.toObject())), req.user._id);
+    const mailed = req.body.notify ? await notifyNow(sc, logged, req) : undefined;
+    res.status(201).json({ success: true, blockId, count: created.length, warnings, mailed });
   } catch (e) {
     next(e);
   }
@@ -224,8 +274,15 @@ export const placeBlock = async (req, res, next) => {
 // @route DELETE /api/timetable/block/:blockId   (admin)
 export const deleteBlock = async (req, res, next) => {
   try {
+    const old = (await TimetableSlot.find({ blockId: req.params.blockId }).lean()).map(plain);
     const r = await TimetableSlot.deleteMany({ blockId: req.params.blockId });
-    res.json({ success: true, deleted: r.deletedCount });
+    let mailed;
+    if (old.length) {
+      const sc = { academicYear: old[0].academicYear, semType: old[0].semType };
+      const logged = await logChanges(sc, old, [], req.user._id);
+      if (req.query.notify === '1') mailed = await notifyNow(sc, logged, req);
+    }
+    res.json({ success: true, deleted: r.deletedCount, mailed });
   } catch (e) {
     next(e);
   }
@@ -599,7 +656,44 @@ export const getFreeFaculty = async (req, res, next) => {
 
 // ---- Mail the timetables to the faculty --------------------------------------------------------
 // @route GET /api/timetable/mail/status
-export const mailStatus = (req, res) => res.json({ success: true, data: { configured: mailConfigured(), from: mailFrom(), senders: publicSenders() } });
+export const mailStatus = async (req, res, next) => {
+  try {
+    const me = await User.findById(req.user._id).select('+mailSender').lean();
+    const ms = me?.mailSender;
+    const mine = ms?.passEnc ? { host: ms.host, port: ms.port, user: ms.user, from: ms.from } : null;
+    res.json({ success: true, data: { configured: mailConfigured(), from: mailFrom(), senders: publicSenders(), canRemember: canRemember(), mine } });
+  } catch (e) { next(e); }
+};
+// @route PUT /api/timetable/mail/my-sender   body { host, port, user, pass, from }  (remember my mailbox, password encrypted)
+export const saveMySender = async (req, res, next) => {
+  try {
+    if (!canRemember()) return res.status(400).json({ success: false, message: 'Remembering a mailbox needs MAIL_SECRET_KEY in the server environment. Ask the admin to add it, or type the mailbox for each send.' });
+    const m = cleanMailbox(req.body);
+    await User.findByIdAndUpdate(req.user._id, { $set: { mailSender: { host: m.host, port: m.port, user: m.user, from: m.from, passEnc: encryptSecret(m.pass) } } });
+    res.json({ success: true });
+  } catch (e) {
+    if (/Mail server|sender mail|app password/.test(e.message)) return res.status(400).json({ success: false, message: e.message });
+    next(e);
+  }
+};
+// @route DELETE /api/timetable/mail/my-sender
+export const deleteMySender = async (req, res, next) => {
+  try {
+    await User.findByIdAndUpdate(req.user._id, { $unset: { mailSender: 1 } });
+    res.json({ success: true });
+  } catch (e) { next(e); }
+};
+
+// The mailbox a send should use: one typed on the page (custom), the person's remembered one ('me'), or a server sender
+const customFor = async (req, b) => {
+  if (b.custom) return cleanMailbox(b.custom);
+  if (b.sender === 'me') {
+    const ms = (await User.findById(req.user._id).select('+mailSender').lean())?.mailSender;
+    if (!ms?.passEnc) throw new Error('Mail server: you have not saved a mailbox yet');
+    return cleanMailbox({ host: ms.host, port: ms.port, user: ms.user, from: ms.from, pass: decryptSecret(ms.passEnc) });
+  }
+  return null;
+};
 
 // @route GET /api/timetable/mail/recipients?academicYear&semType&firstYear=1&mode=own|combined
 export const mailRecipients = async (req, res, next) => {
@@ -639,13 +733,72 @@ export const mailSend = async (req, res, next) => {
       const opts = { ...base, ...o };
       attachments.push({ filename: `${timetableFileBase({ ...opts, facultyName: who.fullName })}.pdf`, content: await buildTimetablePdf(opts), contentType: 'application/pdf' });
     }
+    const custom = await customFor(req, b);
     const subject = String(b.subject || '').trim() || `Timetable ${sc.academicYear} ${sc.semType} semester - Dept. of IT`;
-    await sendMail({ to, subject: b.testTo ? `[TEST] ${subject}` : subject, text: mailText(who.fullName, b.message), attachments, replyTo: req.user?.email, sender: b.sender ? String(b.sender) : undefined });
+    await sendMail({ to, subject: b.testTo ? `[TEST] ${subject}` : subject, text: mailText(who.fullName, b.message), attachments, replyTo: req.user?.email, sender: b.sender && b.sender !== 'me' ? String(b.sender) : undefined, custom });
     res.json({ success: true, data: { to, files: attachments.length } });
   } catch (e) {
-    if (/SMTP|Invalid login|ECONN|EAUTH|ETIMEDOUT|Greeting/i.test(String(e.message))) return res.status(502).json({ success: false, message: `Mail server: ${e.message}` });
+    if (/^(Mail server|Type the|Mail server address)|SMTP|Invalid login|ECONN|EAUTH|ETIMEDOUT|Greeting|Username and Password|ENOTFOUND/i.test(String(e.message))) return res.status(502).json({ success: false, message: `Mail server: ${e.message}` });
     next(e);
   }
+};
+
+// ---- Tell faculty their timetable changed -----------------------------------------------------
+// @route GET /api/timetable/changes?academicYear&semType   -> pending (not yet mailed) changes, grouped by faculty
+export const pendingChanges = async (req, res, next) => {
+  try {
+    const sc = scope(req.query);
+    const rows = await TimetableChange.find({ ...sc, notifiedAt: { $exists: false } }).sort({ createdAt: 1 }).populate('faculty', 'fullName email').lean();
+    const by = new Map();
+    for (const r of rows) {
+      if (!r.faculty) continue;
+      const k = String(r.faculty._id);
+      if (!by.has(k)) by.set(k, { id: k, fullName: r.faculty.fullName, email: r.faculty.email || '', entries: [] });
+      by.get(k).entries.push({ action: r.action, before: r.before, after: r.after, at: r.createdAt });
+    }
+    res.json({ success: true, data: [...by.values()].sort((a, b) => a.fullName.localeCompare(b.fullName)) });
+  } catch (e) { next(e); }
+};
+
+// @route POST /api/timetable/changes/notify  body { academicYear, semType, facultyId, note, testTo, sender, custom }
+// Mails one faculty member their pending changes, then marks them as told (a test mail marks nothing).
+export const notifyChange = async (req, res, next) => {
+  try {
+    const b = req.body || {};
+    const sc = scope(b);
+    const who = await User.findById(b.facultyId).select('fullName email').lean();
+    if (!who) return res.status(404).json({ success: false, message: 'Faculty not found' });
+    const pending = await TimetableChange.find({ ...sc, faculty: who._id, notifiedAt: { $exists: false } }).sort({ createdAt: 1 }).lean();
+    if (!pending.length) return res.status(400).json({ success: false, message: `${who.fullName}: no pending changes` });
+    const to = String(b.testTo || who.email || '').trim();
+    if (!/^\S+@\S+\.\S+$/.test(to)) return res.status(400).json({ success: false, message: `${who.fullName}: no valid email address` });
+    const custom = await customFor(req, b);
+    const subject = `Change in your timetable ${sc.academicYear} ${sc.semType} semester - Dept. of IT`;
+    await sendMail({
+      to,
+      subject: b.testTo ? `[TEST] ${subject}` : subject,
+      text: changeMailText(who.fullName, pending, { portalUrl: process.env.CLIENT_URL || 'https://eduprefs.vercel.app', note: b.note }),
+      replyTo: req.user?.email,
+      sender: b.sender && b.sender !== 'me' ? String(b.sender) : undefined,
+      custom,
+    });
+    if (!b.testTo) await TimetableChange.updateMany({ _id: { $in: pending.map((p) => p._id) } }, { $set: { notifiedAt: new Date() } });
+    res.json({ success: true, data: { to, changes: pending.length } });
+  } catch (e) {
+    if (/^(Mail server|Type the|Mail server address)|SMTP|Invalid login|ECONN|EAUTH|ETIMEDOUT|Greeting|Username and Password|ENOTFOUND/i.test(String(e.message))) return res.status(502).json({ success: false, message: `Mail server: ${e.message}` });
+    next(e);
+  }
+};
+
+// @route POST /api/timetable/changes/dismiss  body { academicYear, semType, facultyId? }  -> mark as told without mailing
+export const dismissChanges = async (req, res, next) => {
+  try {
+    const b = req.body || {};
+    const q = { ...scope(b), notifiedAt: { $exists: false } };
+    if (b.facultyId) q.faculty = b.facultyId;
+    const r = await TimetableChange.updateMany(q, { $set: { notifiedAt: new Date() } });
+    res.json({ success: true, data: { cleared: r.modifiedCount } });
+  } catch (e) { next(e); }
 };
 
 // @desc   Excel template to fill in and import (any logged-in admin)

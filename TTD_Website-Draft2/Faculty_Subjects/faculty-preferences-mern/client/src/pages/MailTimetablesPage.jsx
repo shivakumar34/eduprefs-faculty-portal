@@ -4,6 +4,8 @@ import { Mail, Send } from 'lucide-react';
 import { DashboardLayout } from '../components/DashboardLayout';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
+import { Input } from '../components/ui/input';
+import ChangeNotifyPanel from '../components/ChangeNotifyPanel';
 import api from '../utils/api';
 
 const selectCls = 'h-9 rounded-md border border-input bg-background px-2 text-sm';
@@ -34,13 +36,18 @@ export default function MailTimetablesPage() {
   const [busy, setBusy] = useState(false);
   const [testTo, setTestTo] = useState(() => load('user', {}).email || '');
   const stop = useRef(false);
+  // which mailbox sends: a server sender (its id), 'me' = my remembered mailbox, 'typed' = typed below for this send only
   const [sender, setSender] = useState(() => { try { return localStorage.getItem('mail-sender') || ''; } catch { return ''; } });
+  const [box, setBox] = useState({ provider: 'gmail', host: 'smtp.gmail.com', port: 587, user: '', pass: '' });
+  const [remember, setRemember] = useState(false);
+  const PROVIDERS = { gmail: ['Gmail / Google Workspace', 'smtp.gmail.com'], microsoft: ['Microsoft 365 / Outlook', 'smtp.office365.com'], other: ['Other', ''] };
+  const pickProvider = (provider) => setBox((b) => ({ ...b, provider, host: PROVIDERS[provider][1] || b.host }));
 
   useEffect(() => {
     if (sel.academicYear && sel.semType) return;
     api.get('/timetable/meta').then((r) => setSel({ academicYear: r.data.data.academicYear, semType: r.data.data.semType }));
   }, [sel.academicYear, sel.semType]);
-  useEffect(() => { api.get('/timetable/mail/status').then((r) => setStatus(r.data.data)).catch(() => setStatus({ configured: false })); }, []);
+  useEffect(() => { api.get('/timetable/mail/status').then((r) => { setStatus(r.data.data); setSender((cur) => cur || (r.data.data.senders?.[0] ? '' : r.data.data.mine ? 'me' : 'typed')); }).catch(() => setStatus({ configured: false })); }, []);
   useEffect(() => {
     if (!sel.academicYear || !sel.semType) return;
     setRows(null);
@@ -54,7 +61,7 @@ export default function MailTimetablesPage() {
   const change = (v) => { setSel(v); try { localStorage.setItem('tt-term', JSON.stringify(v)); } catch { /* ignore */ } };
   const saveText = () => { try { localStorage.setItem('mail-subject', JSON.stringify(subject)); localStorage.setItem('mail-message', JSON.stringify(message)); } catch { /* ignore */ } };
 
-  const body = (extra) => ({ ...sel, firstYear: sel.firstYear === '1', mode, sign, subject, message, sender: sender || undefined, ...extra });
+  const body = (extra) => ({ ...sel, firstYear: sel.firstYear === '1', mode, sign, subject, message, sender: sender === 'typed' ? undefined : sender || undefined, custom: sender === 'typed' ? { host: box.host, port: box.port, user: box.user, pass: box.pass } : undefined, ...extra });
   const post = (extra) => api.post('/timetable/mail/send', body(extra)).then((r) => r.data.data);
 
   const sendTest = async () => {
@@ -91,6 +98,19 @@ export default function MailTimetablesPage() {
     toast.success(`${ok} of ${list.length} mails sent`);
   };
 
+  const choice = sender || (status?.senders?.length ? status.senders[0].id : status?.mine ? 'me' : 'typed');
+  const typedOk = /^\S+@\S+\.\S+$/.test(box.user) && box.pass && box.host;
+  const canSend = choice === 'typed' ? !!typedOk : choice === 'me' ? !!status?.mine : !!status?.configured;
+  const saveMine = async () => {
+    try {
+      await api.put('/timetable/mail/my-sender', { host: box.host, port: box.port, user: box.user, pass: box.pass });
+      const r = await api.get('/timetable/mail/status'); setStatus(r.data.data); setSender('me'); setBox((b) => ({ ...b, pass: '' }));
+      try { localStorage.setItem('mail-sender', 'me'); } catch { /* ignore */ }
+      toast.success('Mailbox saved for you (password stored encrypted)');
+    } catch (e) { toast.error(e.response?.data?.message || 'Could not save'); }
+  };
+  const forgetMine = async () => { await api.delete('/timetable/mail/my-sender'); const r = await api.get('/timetable/mail/status'); setStatus(r.data.data); setSender(r.data.data.senders?.[0] ? '' : 'typed'); toast.success('Saved mailbox removed'); };
+
   const withMail = rows?.filter((r) => r.email) || [];
   return (
     <DashboardLayout>
@@ -109,32 +129,56 @@ export default function MailTimetablesPage() {
           </label>
         </div>
 
-        {status && !status.configured && (
-          <Card className="border-amber-400">
-            <CardContent className="pt-4 text-sm text-amber-800">
-              Mail is not set up on the server yet. Add SMTP_HOST, SMTP_PORT, SMTP_USER and SMTP_PASS (and optionally MAIL_FROM, or MAIL_SENDERS for several senders) in the server's environment settings on Render, then redeploy. Until then, sending is switched off.
-            </CardContent>
-          </Card>
-        )}
+        <ChangeNotifyPanel sel={sel} canSend={canSend} testTo={testTo}
+          mailOpts={{ sender: sender === 'typed' ? undefined : sender || undefined, custom: sender === 'typed' ? { host: box.host, port: box.port, user: box.user, pass: box.pass } : undefined }} />
 
         <Card>
           <CardHeader>
             <CardTitle className="text-base">What to send</CardTitle>
-            <CardDescription>{status?.configured ? `Mails go out from ${(status.senders || []).find((x) => x.id === sender)?.from || status.from}; replies go to the sender, or to you when the sender has no reply address.` : 'Choose the PDFs and write the mail.'}</CardDescription>
+            <CardDescription>Choose the PDFs, the sender and write the mail. Replies go to the sender mailbox, or to you when it has no reply address.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3 text-sm">
             <label className="flex items-start gap-2"><input type="radio" className="mt-1" checked={mode === 'own'} onChange={() => setMode('own')} />
               <span><b>Each faculty gets their own pack</b>: their individual timetable, the timetable of every class they teach, mentor or are in-charge of, and of every lab they take.</span></label>
             <label className="flex items-start gap-2"><input type="radio" className="mt-1" checked={mode === 'combined'} onChange={() => setMode('combined')} />
               <span><b>Everyone gets the three combined PDFs</b>: all class timetables, all individual timetables, all lab timetables.</span></label>
-            {(status?.senders || []).length > 1 && (
-              <label className="flex items-center gap-2">Send as
-                <select className="h-9 rounded-md border border-input bg-background px-2 text-sm" value={sender || status.senders[0].id}
+            <div className="rounded-md border p-3 space-y-2">
+              <label className="flex flex-wrap items-center gap-2 font-medium">Send from
+                <select className="h-9 rounded-md border border-input bg-background px-2 text-sm font-normal" value={choice}
                   onChange={(e) => { setSender(e.target.value); try { localStorage.setItem('mail-sender', e.target.value); } catch { /* ignore */ } }}>
-                  {status.senders.map((x) => <option key={x.id} value={x.id}>{x.name} ({x.from})</option>)}
+                  {(status?.senders || []).map((x) => <option key={x.id} value={x.id}>{x.name} ({x.from})</option>)}
+                  {status?.mine && <option value="me">My saved mailbox ({status.mine.user})</option>}
+                  <option value="typed">Type a mailbox now</option>
                 </select>
               </label>
-            )}
+              {choice === 'typed' && (
+                <div className="grid sm:grid-cols-2 gap-2">
+                  <label className="text-xs">Mail provider
+                    <select className={selectCls + ' w-full'} value={box.provider} onChange={(e) => pickProvider(e.target.value)}>
+                      {Object.entries(PROVIDERS).map(([k, v]) => <option key={k} value={k}>{v[0]}</option>)}
+                    </select>
+                  </label>
+                  <label className="text-xs">Your mail address
+                    <Input value={box.user} onChange={(e) => setBox({ ...box, user: e.target.value })} placeholder="you@cbit.ac.in" autoComplete="off" />
+                  </label>
+                  <label className="text-xs">App password
+                    <Input type="password" value={box.pass} onChange={(e) => setBox({ ...box, pass: e.target.value })} placeholder="16-character app password" autoComplete="new-password" />
+                  </label>
+                  {box.provider === 'other' && (
+                    <label className="text-xs">Mail server and port
+                      <span className="flex gap-1"><Input value={box.host} onChange={(e) => setBox({ ...box, host: e.target.value })} placeholder="smtp.example.com" /><Input className="w-20" value={box.port} onChange={(e) => setBox({ ...box, port: e.target.value })} /></span>
+                    </label>
+                  )}
+                  <div className="sm:col-span-2 text-xs text-muted-foreground">
+                    Used only for this send and not kept, unless you press Save below. Use an <b>app password</b>, not your normal mail password.
+                    {status?.canRemember ? (
+                      <span className="block mt-1"><Button size="sm" variant="outline" onClick={saveMine} disabled={!typedOk}>Save this mailbox for me (encrypted)</Button></span>
+                    ) : <span className="block mt-1">Saving a mailbox needs MAIL_SECRET_KEY set on the server; until then type it for each send.</span>}
+                  </div>
+                </div>
+              )}
+              {choice === 'me' && status?.mine && <p className="text-xs text-muted-foreground">Sending from {status.mine.user}. <button className="underline" onClick={forgetMine}>Remove the saved mailbox</button></p>}
+            </div>
             <label className="flex items-center gap-1.5"><input type="checkbox" checked={sign} onChange={(e) => setSign(e.target.checked)} /> Include signatures</label>
             <div>
               <div className="mb-1 text-muted-foreground">Subject</div>
@@ -146,7 +190,7 @@ export default function MailTimetablesPage() {
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <input className="h-9 w-64 rounded-md border border-input bg-background px-2" placeholder="Your email for a test" value={testTo} onChange={(e) => setTestTo(e.target.value)} />
-              <Button size="sm" variant="outline" onClick={sendTest} disabled={busy || !status?.configured}><Mail className="w-4 h-4 mr-1" /> Send a test to me</Button>
+              <Button size="sm" variant="outline" onClick={sendTest} disabled={busy || !canSend}><Mail className="w-4 h-4 mr-1" /> Send a test to me</Button>
               <span className="text-xs text-muted-foreground">The test uses the first ticked faculty’s pack, so you can see what they will get.</span>
             </div>
           </CardContent>
@@ -161,7 +205,7 @@ export default function MailTimetablesPage() {
             <div className="flex flex-wrap gap-2">
               <Button size="sm" variant="outline" onClick={() => setPicked(Object.fromEntries(withMail.map((f) => [f.id, true])))}>Tick all</Button>
               <Button size="sm" variant="outline" onClick={() => setPicked({})}>Untick all</Button>
-              <Button size="sm" onClick={sendAll} disabled={busy || !status?.configured}><Send className="w-4 h-4 mr-1" /> Send to ticked faculty</Button>
+              <Button size="sm" onClick={sendAll} disabled={busy || !canSend}><Send className="w-4 h-4 mr-1" /> Send to ticked faculty</Button>
               {busy && <Button size="sm" variant="outline" onClick={() => { stop.current = true; }}>Stop after this one</Button>}
             </div>
             {!rows ? <p className="text-sm text-muted-foreground">Loading…</p> : (

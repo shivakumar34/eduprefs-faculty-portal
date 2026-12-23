@@ -13,6 +13,11 @@ import {
   mailStatus,
   mailRecipients,
   mailSend,
+  pendingChanges,
+  notifyChange,
+  dismissChanges,
+  saveMySender,
+  deleteMySender,
   getSettings,
   saveSettings,
   downloadTemplate,
@@ -97,7 +102,12 @@ router.post('/course-coordinators/entry', requireAccess('timetable'), saveCourse
 router.post('/course-coordinators/manual', requireAccess('timetable'), saveManualCourse);
 router.get('/mail/status', requireAccess('timetable'), mailStatus);
 router.get('/mail/recipients', requireAccess('timetable'), mailRecipients);
+router.put('/mail/my-sender', requireAccess('timetable'), saveMySender);
+router.delete('/mail/my-sender', requireAccess('timetable'), deleteMySender);
 router.post('/mail/send', requireAccess('timetable'), mailSend);
+router.get('/changes', requireAccess('timetable'), pendingChanges);
+router.post('/changes/notify', requireAccess('timetable'), notifyChange);
+router.post('/changes/dismiss', requireAccess('timetable'), dismissChanges);
 router.get('/classroom-notice', requireAccess('timetable', 'timetableView'), getClassroomNotice);
 router.get('/classroom-notice/export', requireAccess('timetable', 'timetableView'), exportClassroomNotice);
 router.get('/occupancy/export', requireAccess('timetable', 'timetableView'), exportOccupancy);

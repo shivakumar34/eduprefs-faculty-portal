@@ -38,6 +38,11 @@ const userSchema = new mongoose.Schema(
       type: [String],
       default: [],
     },
+    // The person's own sender mailbox for Mail Timetables; the password is stored encrypted and never returned by queries
+    mailSender: {
+      type: { host: String, port: Number, user: String, from: String, passEnc: String },
+      select: false,
+    },
     // Free-text roles shown next to the name: "HOD", "Timetable Coordinator", "Incharge for CIE Marks" ...
     responsibilities: {
       type: [String],
