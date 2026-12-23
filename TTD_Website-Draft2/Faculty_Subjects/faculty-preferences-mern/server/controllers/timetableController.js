@@ -30,7 +30,7 @@ import { orderFaculty, isItFaculty } from '../services/timetableFacultyOrder.js'
 import { SUBJECT_HINTS, firstYearFromSlots, labsState, cleanLabs, buildFirstYearLabsWorkbook } from '../services/firstYearLabs.js';
 import { isRelieved } from '../services/facultyOrder.js';
 import { diffBlocks, changeMailText } from '../services/changeLog.js';
-import { dayFor, weekLoad, periodNow, attention, notPlaced, completion } from '../services/dashboardData.js';
+import { dayFor, weekLoad, periodNow, attention, notPlaced, completion, mySubjects } from '../services/dashboardData.js';
 import { isTentative } from '../services/classroomNotice.js';
 import TimetableChange from '../models/TimetableChange.js';
 import { planImport, buildTemplate } from '../services/timetableImport.js';
@@ -755,7 +755,7 @@ export const dashboardTimetable = async (req, res, next) => {
     const dow = ist.getUTCDay(); // 0 = Sunday
     const day = dow === 0 ? null : dow - 1; // 0 = Monday ... 5 = Saturday
     const minutes = ist.getUTCHours() * 60 + ist.getUTCMinutes();
-    const slots = await loadScope(sc);
+    const [slots, mySettings] = await Promise.all([loadScope(sc), loadSettings(sc)]);
     const me = String(req.user._id);
     const load = weekLoad(slots, me);
     const data = {
@@ -763,6 +763,11 @@ export const dashboardTimetable = async (req, res, next) => {
       semType: sc.semType,
       days: meta.days,
       periods: meta.periods,
+      meId: me,
+      week: meta.days.map((name, d) => ({ day: d, name, blocks: dayFor({ slots, meId: me, day: d, periods: meta.periods }) })),
+      subjects: load.some(Boolean)
+        ? mySubjects({ blocks: withCoordinators(courseBlocks({ slots, classes: CLASSES[sc.semType], semType: sc.semType }), mySettings.courseCoordinators, mySettings.manualCourses), slots, meId: me, myName: req.user.fullName })
+        : [],
       today: day == null ? null : { day, name: meta.days[day], blocks: dayFor({ slots, meId: me, day, periods: meta.periods }), ...periodNow(meta.periods, minutes) },
       load,
       totalPeriods: load.reduce((a, b) => a + b, 0),

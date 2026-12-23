@@ -59,3 +59,16 @@ test('completion: scheme courses with a period, elective group counted once', ()
   const r = completion({ classes: [{ semKey: 'IV', sections: ['IT-1', 'IT-2'] }], slots, scheme });
   assert.deepEqual(r, [{ label: 'IV Sem IT-1', done: 2, total: 3 }, { label: 'IV Sem IT-2', done: 0, total: 3 }]);
 });
+
+import { mySubjects } from '../services/dashboardData.js';
+
+test('my subjects: sections I take, periods per week, coordinators', () => {
+  const blocks = [{ semKey: 'V', rows: [
+    { semKey: 'V', code: 'C1', title: 'DAA', type: 'core', group: '', sections: { 'IT-1': ['Dr. A'], 'IT-2': ['Dr. B'] }, dept: { name: 'Dr. B' }, college: null },
+    { semKey: 'V', code: 'C2', title: 'OS', type: 'core', group: '', sections: { 'IT-1': ['Dr. B'] }, dept: null, college: null },
+  ] }];
+  const slots = [{ day: 0, period: 1, semKey: 'V', courseCode: 'C1', faculty: ['f1'] }, { day: 1, period: 2, semKey: 'V', courseCode: 'C1', faculty: ['f1'] }, { day: 2, period: 2, semKey: 'V', courseCode: 'C2', faculty: ['f2'] }];
+  const r = mySubjects({ blocks, slots, meId: 'f1', myName: 'Dr. A' });
+  assert.equal(r.length, 1);
+  assert.deepEqual([r[0].code, r[0].sections, r[0].periods, r[0].dept.name], ['C1', ['IT-1'], 2, 'Dr. B']);
+});

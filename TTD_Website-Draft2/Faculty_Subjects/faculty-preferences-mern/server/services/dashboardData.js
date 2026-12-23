@@ -93,3 +93,26 @@ export const completion = ({ classes, slots, scheme }) => {
   }
   return out;
 };
+
+const clean = (n = '') => String(n).replace(/\s+/g, ' ').trim();
+
+// The courses a faculty member teaches this semester (from the course-coordinator blocks), with the sections they take,
+// periods per week and the department / college level coordinators.
+export const mySubjects = ({ blocks, slots, meId, myName }) => {
+  const name = clean(myName).toLowerCase();
+  const out = [];
+  for (const b of blocks) {
+    for (const r of b.rows) {
+      const secs = Object.entries(r.sections || {}).filter(([, names]) => names.some((n) => clean(n).toLowerCase().startsWith(name))).map(([sec]) => sec);
+      if (!secs.length) continue;
+      const seen = new Set();
+      for (const s of slots) {
+        if (!mine(s, meId) || s.semKey !== r.semKey) continue;
+        const code = s.courseCode || s.subject?.code || '';
+        if (r.code ? code === r.code : clean(s.title) === clean(r.title).replace(/ \(.*\)$/, '') || clean(s.title) === clean(r.title)) seen.add(`${s.day}-${s.period}`);
+      }
+      out.push({ semKey: r.semKey, code: r.code, title: r.title, type: r.type, group: r.group, sections: secs.filter((x) => x !== 'ALL'), periods: seen.size, dept: r.dept || null, college: r.college || null });
+    }
+  }
+  return out;
+};

@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, BellRing, CalendarDays, ChevronDown, Clock, Download } from 'lucide-react';
+import { AlertTriangle, BellRing, BookMarked, CalendarDays, ChevronDown, Clock, Download, UserCheck } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card';
 import { Button } from './ui/button';
+import { FreeFacultyDialog } from './FreeFacultyDialog';
 import api from '../utils/api';
 
 const WORD = { added: 'New', removed: 'Removed', changed: 'Changed' };
@@ -136,6 +137,62 @@ function Attention({ d }) {
   );
 }
 
+// Pick a day of leave, see my periods that day and who is free to cover each one
+function PlanLeave({ d }) {
+  const [day, setDay] = useState(d.today ? d.today.day : 0);
+  const [freeFor, setFreeFor] = useState(null);
+  const blocks = d.week[day]?.blocks || [];
+  return (
+    <Card>
+      <CardHeader className="pb-2">
+        <CardTitle className="flex items-center gap-2 text-lg"><UserCheck className="w-5 h-5 text-accent" /> Plan a leave</CardTitle>
+        <CardDescription>Choose the day, then see who is free for each of your periods.</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <div className="flex flex-wrap gap-1.5">
+          {d.days.map((name, i) => (
+            <button key={name} type="button" onClick={() => setDay(i)} className={`rounded-md border px-3 py-1 text-sm ${day === i ? 'bg-primary text-primary-foreground' : 'hover:bg-muted'}`}>{name.slice(0, 3)}</button>
+          ))}
+        </div>
+        {!blocks.length ? <p className="text-sm text-muted-foreground">You have no periods on {d.days[day]}.</p> : blocks.map((b) => (
+          <div key={b.blockId + b.from} className="flex items-center gap-3 rounded-md border p-2.5 text-sm">
+            <div className="w-28 shrink-0 font-medium">{b.time}</div>
+            <div className="flex-1"><span className="font-semibold">{b.title}</span><div className="text-xs text-muted-foreground">{b.cls}</div></div>
+            <Button size="sm" variant="outline" onClick={() => setFreeFor({ day, period: b.from })}>Who is free</Button>
+          </div>
+        ))}
+      </CardContent>
+      {freeFor && <FreeFacultyDialog meta={{ days: d.days }} params={{ academicYear: d.academicYear, semType: d.semType }} facultyId={d.meId} day={freeFor.day} period={freeFor.period} onClose={() => setFreeFor(null)} />}
+    </Card>
+  );
+}
+
+const person = (p) => (p ? [p.name, p.phone].filter(Boolean).join(' · ') : '-');
+
+// My subjects this semester: sections, periods a week and the course coordinators
+function MySubjects({ d }) {
+  return (
+    <Card>
+      <CardHeader className="pb-2">
+        <CardTitle className="flex items-center gap-2 text-lg"><BookMarked className="w-5 h-5 text-accent" /> My subjects this semester</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-2">
+        {d.subjects.map((s) => (
+          <div key={`${s.semKey}-${s.code}-${s.title}`} className="rounded-md border p-2.5 text-sm">
+            <div className="flex items-start justify-between gap-2">
+              <div><span className="font-semibold">{s.title}</span> <span className="text-xs text-muted-foreground">{s.code}</span></div>
+              <span className="text-xs shrink-0">{s.periods} period{s.periods === 1 ? '' : 's'}/week</span>
+            </div>
+            <div className="text-xs text-muted-foreground">{s.semKey} Sem{s.sections.length ? ` · ${s.sections.join(', ')}` : ''}{s.group ? ` · ${s.group}` : ''}</div>
+            <div className="text-xs mt-1">Dept coordinator: {person(s.dept)}</div>
+            {s.college && <div className="text-xs">College coordinator: {person(s.college)}</div>}
+          </div>
+        ))}
+      </CardContent>
+    </Card>
+  );
+}
+
 // Timetable cards for the dashboard. Quietly shows nothing if the timetable cannot be loaded.
 export default function TimetableDashboard() {
   const [d, setD] = useState(null);
@@ -152,6 +209,8 @@ export default function TimetableDashboard() {
     <div className="space-y-4">
       {d.attention && <Attention d={d} />}
       {hasMine && <MyDay d={d} />}
+      {d.totalPeriods > 0 && <PlanLeave d={d} />}
+      {d.subjects?.length > 0 && <MySubjects d={d} />}
     </div>
   );
 }
