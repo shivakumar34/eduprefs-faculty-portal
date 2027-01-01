@@ -269,7 +269,6 @@ test('the three "all" PDFs of the mail pack zip up with their own names', async 
 });
 
 test('first-year class sheets print without the in-charges block; other years keep it', () => {
-  const meta = { academicYear: '2026-2027', semType: 'Even', days: ['MON'], periods: [1, 2, 3, 4, 5, 6], times: {} };
   const bands = (semKey) => buildSheets({ type: 'class', meta, slots: [], faculty: [], settings: { coordinators: [] }, semKey, section: 'IT-1' })[0].tables.map((t) => t.band);
   assert.ok(!bands('II').includes('Incharges and Co Ordinators'));
   assert.ok(!bands('I').includes('Incharges and Co Ordinators'));
