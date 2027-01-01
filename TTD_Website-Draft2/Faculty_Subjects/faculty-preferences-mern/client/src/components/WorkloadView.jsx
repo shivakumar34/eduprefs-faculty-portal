@@ -32,9 +32,18 @@ export default function WorkloadView({ params, canEdit }) {
   };
   useEffect(load, [params.academicYear, params.semType]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const [signs, setSigns] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('wl-signs')) || ['tt1', 'tt2', 'hod']; } catch { return ['tt1', 'tt2', 'hod']; }
+  });
+  const toggleSign = (k) => setSigns((cur) => {
+    const n = cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k];
+    try { localStorage.setItem('wl-signs', JSON.stringify(n)); } catch { /* ignore */ }
+    return n;
+  });
+
   const download = async (semType) => {
     try {
-      saveBlob(await api.get('/timetable/workload/export', { params: { ...params, semType: semType || params.semType }, responseType: 'blob' }), 'workload.xlsx');
+      saveBlob(await api.get('/timetable/workload/export', { params: { ...params, semType: semType || params.semType, signs: signs.join(',') }, responseType: 'blob' }), 'workload.xlsx');
     } catch {
       toast.error('Download failed');
     }
@@ -123,6 +132,14 @@ export default function WorkloadView({ params, canEdit }) {
           <Button variant="outline" size="sm" onClick={() => download('both')}>
             <Download className="w-4 h-4 mr-1" /> Odd + Even of {params.academicYear} (Excel)
           </Button>
+          <div className="flex items-center gap-3 text-sm px-2">
+            <span className="text-muted-foreground">Signatures in download:</span>
+            {[['tt1', 'TT in-charge 1'], ['tt2', 'TT in-charge 2'], ['hod', 'HOD']].map(([k, label]) => (
+              <label key={k} className="flex items-center gap-1 cursor-pointer">
+                <input type="checkbox" checked={signs.includes(k)} onChange={() => toggleSign(k)} /> {label}
+              </label>
+            ))}
+          </div>
           {canEdit && (
             <>
               <Button variant="outline" size="sm" onClick={template}>
