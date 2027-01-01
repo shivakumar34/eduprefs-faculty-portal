@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import ExcelJS from 'exceljs';
 import { buildTimetableWorkbook } from '../services/timetableExport.js';
+import { buildSheets } from '../services/timetableLayout.js';
 
 const meta = {
   academicYear: '2026-27', semType: 'Odd',
@@ -265,4 +266,12 @@ test('the three "all" PDFs of the mail pack zip up with their own names', async 
   }
   const back = await JSZip.loadAsync(await zip.generateAsync({ type: 'nodebuffer' }));
   assert.deepEqual(Object.keys(back.files).sort(), ['IT Faculty Individual TT.pdf', 'IT LAB TT.pdf', 'IT Class TT.pdf'].sort());
+});
+
+test('first-year class sheets print without the in-charges block; other years keep it', () => {
+  const meta = { academicYear: '2026-2027', semType: 'Even', days: ['MON'], periods: [1, 2, 3, 4, 5, 6], times: {} };
+  const bands = (semKey) => buildSheets({ type: 'class', meta, slots: [], faculty: [], settings: { coordinators: [] }, semKey, section: 'IT-1' })[0].tables.map((t) => t.band);
+  assert.ok(!bands('II').includes('Incharges and Co Ordinators'));
+  assert.ok(!bands('I').includes('Incharges and Co Ordinators'));
+  assert.ok(bands('IV').includes('Incharges and Co Ordinators'));
 });

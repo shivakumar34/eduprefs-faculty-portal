@@ -234,7 +234,8 @@ function classSheet(meta, slots, settings, semKey, section) {
     rows: gridRows(m, mine, (s) => `${classLabel(s)}${batchSuffix(s)}`, { libraryFill: true }),
     tables: [
       { head: [['Sub-Code', 1], ['Course Name', 2], ['Name of the Faculty', 2], ['Mail ID', 2], ['Mobile Number', 1]], rows: subjectRows },
-      { band: 'Incharges and Co Ordinators', head: [['', 3], ['Name of the Faculty', 2], ['Mail ID', 2], ['Mobile Number', 1]], rows: [...inch, ...mentors] },
+      // first-year classes (I and II sem) print without the in-charges block
+      ...(['I', 'II'].includes(semKey) ? [] : [{ band: 'Incharges and Co Ordinators', head: [['', 3], ['Name of the Faculty', 2], ['Mail ID', 2], ['Mobile Number', 1]], rows: [...inch, ...mentors] }]),
     ],
     footerLeft: 'Time table Incharges',
     footer: 'HEAD OF DEPT\nIT',
