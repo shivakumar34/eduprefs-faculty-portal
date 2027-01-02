@@ -1,7 +1,17 @@
 import express from 'express';
 import { protect, authorize } from '../middleware/auth.js';
 import Department from '../models/Department.js';
-import { DEPARTMENTS, DEFAULT_DEPT } from '../services/dept.js';
+import User from '../models/User.js';
+import Subject from '../models/Subject.js';
+import Allocation from '../models/Allocation.js';
+import Preference from '../models/Preference.js';
+import PreferenceForm from '../models/PreferenceForm.js';
+import TimetableSlot from '../models/TimetableSlot.js';
+import TimetableChange from '../models/TimetableChange.js';
+import TimetableSettings from '../models/TimetableSettings.js';
+import TimetableFacultyOrder from '../models/TimetableFacultyOrder.js';
+import TimetableScheme from '../models/TimetableScheme.js';
+import { DEPARTMENTS, DEFAULT_DEPT, deptCodeOf } from '../services/dept.js';
 import { loadDepartments } from '../services/deptStore.js';
 
 const router = express.Router();
@@ -55,6 +65,33 @@ router.put('/:code', protect, authorize('admin'), async (req, res, next) => {
     await Department.findOneAndUpdate({ code }, { name, aliases }, { upsert: true, setDefaultsOnInsert: true });
     await loadDepartments();
     res.json({ success: true, data: DEPARTMENTS.map(({ code: c, name: n, aliases: a }) => ({ code: c, name: n, aliases: a })), note: code === DEFAULT_DEPT ? 'IT is the original department and cannot be removed' : undefined });
+  } catch (e) {
+    next(e);
+  }
+});
+
+// @desc   Delete a department (admin). Only an empty one: nothing may be filed under it, so no data is ever lost. IT cannot be deleted.
+// @route  DELETE /api/departments/:code
+router.delete('/:code', protect, authorize('admin'), async (req, res, next) => {
+  try {
+    const code = String(req.params.code).toUpperCase();
+    if (code === DEFAULT_DEPT) return res.status(400).json({ success: false, message: 'IT is the original department and cannot be deleted' });
+    if (!DEPARTMENTS.some((d) => d.code === code)) return res.status(404).json({ success: false, message: 'No such department' });
+    const mine = { dept: code };
+    const counts = await Promise.all([
+      User.find({ role: { $ne: 'admin' } }).select('department').lean().then((us) => us.filter((u) => deptCodeOf(u.department) === code).length),
+      ...[
+        ['subjects', Subject], ['allocations', Allocation], ['preferences', Preference], ['preference forms', PreferenceForm],
+        ['timetable periods', TimetableSlot], ['timetable changes', TimetableChange], ['timetable settings', TimetableSettings],
+        ['faculty orders', TimetableFacultyOrder], ['schemes', TimetableScheme],
+      ].map(([label, M]) => M.countDocuments(mine).setOptions({ allDepts: true }).then((n) => n)),
+    ]);
+    const labels = ['teachers and staff', 'subjects', 'allocations', 'preferences', 'preference forms', 'timetable periods', 'timetable changes', 'timetable settings', 'faculty orders', 'schemes'];
+    const used = counts.map((n, i) => (n ? `${n} ${labels[i]}` : null)).filter(Boolean);
+    if (used.length) return res.status(409).json({ success: false, message: `${code} still has ${used.join(', ')}. Delete or move those first.` });
+    await Department.deleteOne({ code });
+    await loadDepartments();
+    res.json({ success: true, data: DEPARTMENTS.map(({ code: c, name: n, aliases: a }) => ({ code: c, name: n, aliases: a })) });
   } catch (e) {
     next(e);
   }

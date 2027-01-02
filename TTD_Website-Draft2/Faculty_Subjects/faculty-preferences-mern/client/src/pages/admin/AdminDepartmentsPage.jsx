@@ -5,7 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../..
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
-import { Building2, Pencil, Plus, Check, X } from 'lucide-react';
+import { Building2, Pencil, Plus, Check, X, Trash2 } from 'lucide-react';
 import api from '../../utils/api';
 
 // The departments the portal serves. Adding one here makes it appear in the sidebar switcher at once;
@@ -28,6 +28,15 @@ const AdminDepartmentsPage = () => {
     try {
       await api.post('/departments', form);
       done(`${form.code.toUpperCase()} added`);
+    } catch (err) { fail(err); } finally { setBusy(false); }
+  };
+  const remove = async (d) => {
+    if (!window.confirm(`Delete ${d.code} - ${d.name}? This only works when it has no teachers, subjects or timetables.`)) return;
+    setBusy(true);
+    try {
+      await api.delete(`/departments/${d.code}`);
+      try { if (localStorage.getItem('dept') === d.code) localStorage.removeItem('dept'); } catch { /* ignore */ }
+      done(`${d.code} deleted`);
     } catch (err) { fail(err); } finally { setBusy(false); }
   };
   const save = async () => {
@@ -67,7 +76,10 @@ const AdminDepartmentsPage = () => {
                       <div className="font-semibold">{d.code} <span className="font-normal text-muted-foreground">- {d.name}</span></div>
                       <div className="text-xs text-muted-foreground">Spellings: {d.aliases.join(', ') || 'none'}</div>
                     </div>
-                    <Button size="sm" variant="outline" onClick={() => setEditing({ code: d.code, name: d.name, aliases: d.aliases.join(', ') })}><Pencil className="h-4 w-4 mr-1" /> Edit</Button>
+                    <div className="flex gap-2">
+                      <Button size="sm" variant="outline" onClick={() => setEditing({ code: d.code, name: d.name, aliases: d.aliases.join(', ') })}><Pencil className="h-4 w-4 mr-1" /> Edit</Button>
+                      {d.code !== 'IT' && <Button size="sm" variant="outline" className="text-red-600" disabled={busy} onClick={() => remove(d)}><Trash2 className="h-4 w-4 mr-1" /> Delete</Button>}
+                    </div>
                   </div>
                 )}
               </div>
