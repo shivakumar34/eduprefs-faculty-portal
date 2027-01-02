@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import deptScope from './deptScope.js';
 
 // One edit that touched one faculty member's timetable. notifiedAt stays empty until the in-charge mails them.
 const schema = new mongoose.Schema(
@@ -16,4 +17,5 @@ const schema = new mongoose.Schema(
 );
 schema.index({ academicYear: 1, semType: 1, notifiedAt: 1, faculty: 1 });
 
+schema.plugin(deptScope);
 export default mongoose.model('TimetableChange', schema);

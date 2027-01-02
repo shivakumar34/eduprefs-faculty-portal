@@ -1,0 +1,67 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { deptCodeOf, resolveDept, runInDept, currentDept, deptFilter, knownCode } from '../services/dept.js';
+import { isDeptFaculty } from '../services/timetableFacultyOrder.js';
+import deptScope from '../models/deptScope.js';
+import mongoose from 'mongoose';
+
+test('department names and short forms map to a code', () => {
+  assert.equal(deptCodeOf('Information Technology'), 'IT');
+  assert.equal(deptCodeOf(' it '), 'IT');
+  assert.equal(deptCodeOf('AI&DS'), 'AIDS');
+  assert.equal(deptCodeOf('Electrical and Electronics Engineering'), 'EEE');
+  assert.equal(deptCodeOf('Mathematics'), null);
+  assert.equal(deptCodeOf(''), null);
+  assert.equal(knownCode('aids'), 'AIDS');
+  assert.equal(knownCode('xyz'), null);
+});
+
+test('IT stays the default: no department on the user or the request means IT', () => {
+  assert.equal(resolveDept({ role: 'teacher' }, undefined), 'IT');
+  assert.equal(resolveDept({ role: 'teacher', department: 'AI&DS' }, undefined), 'AIDS');
+  assert.equal(currentDept(), 'IT');
+});
+
+test('only an admin may pick another department', () => {
+  assert.equal(resolveDept({ role: 'admin' }, 'EEE'), 'EEE');
+  assert.equal(resolveDept({ role: 'admin' }, 'bogus'), 'IT');
+  assert.equal(resolveDept({ role: 'teacher', department: 'IT' }, 'EEE'), 'IT');
+  assert.equal(resolveDept({ role: 'staff', department: 'EEE' }, 'AIDS'), 'EEE');
+});
+
+test('the request department follows the call, IT also matches old documents', () => {
+  runInDept('AIDS', () => assert.equal(currentDept(), 'AIDS'));
+  assert.equal(currentDept(), 'IT');
+  assert.deepEqual(deptFilter('IT'), { $in: ['IT', null] });
+  assert.equal(deptFilter('AIDS'), 'AIDS');
+});
+
+test('own-department faculty: IT keeps its original rule, others go by the department text', () => {
+  assert.equal(isDeptFaculty({ fullName: 'Someone', department: 'IT' }, 'IT'), true);
+  assert.equal(isDeptFaculty({ fullName: 'Someone', department: 'AI&DS' }, 'AIDS'), true);
+  assert.equal(isDeptFaculty({ fullName: 'Someone', department: 'IT' }, 'AIDS'), false);
+  assert.equal(isDeptFaculty({ fullName: 'Someone', department: 'Mathematics' }, 'EEE'), false);
+});
+
+test('the model plugin adds dept to the filter and to new documents', async () => {
+  const schema = new mongoose.Schema({ name: String });
+  schema.plugin(deptScope);
+  const M = mongoose.model('DeptScopeProbe', schema);
+  const filters = [];
+  const q = runInDept('EEE', () => M.find({ name: 'x' }));
+  await new Promise((r) => { q.model.find; r(); });
+  // the pre-hook runs on exec; read the filter the hook would add by running the hook function directly
+  const hook = schema.s.hooks._pres.get('find').find((h) => h.fn.name === 'scopeToDept').fn;
+  const fake = { getOptions: () => ({}), where: (w) => filters.push(w), getUpdate: () => ({}), setUpdate() {} };
+  runInDept('EEE', () => hook.call(fake));
+  hook.call(fake);
+  runInDept('IT', () => hook.call(fake));
+  assert.deepEqual(filters, [{ dept: 'EEE' }, { dept: { $in: ['IT', null] } }, { dept: { $in: ['IT', null] } }]);
+  const doc = runInDept('AIDS', () => new M({ name: 'n' }));
+  await runInDept('AIDS', () => doc.validate());
+  assert.equal(doc.dept, 'AIDS');
+  const optOut = { getOptions: () => ({ allDepts: true }), where: (w) => filters.push(w) };
+  const before = filters.length;
+  hook.call(optOut);
+  assert.equal(filters.length, before);
+});

@@ -16,5 +16,10 @@ export function orderFaculty(users, customIds = []) {
 
 // IT faculty = on the department list, or their department says IT. Everyone else teaches
 // IT classes from another department and gets a separate individual-timetable file.
+import { deptCodeOf, DEFAULT_DEPT } from './dept.js';
+
 export const isItFaculty = (u) =>
   facultyPosition(u.fullName) >= 0 || /^(it|information technology)$/i.test(String(u.department || '').trim());
+
+// Faculty who belong to the given department (group 'it' in the lists means "own department"; IT keeps its original rule)
+export const isDeptFaculty = (u, dept = DEFAULT_DEPT) => (dept === DEFAULT_DEPT ? isItFaculty(u) : deptCodeOf(u.department) === dept);

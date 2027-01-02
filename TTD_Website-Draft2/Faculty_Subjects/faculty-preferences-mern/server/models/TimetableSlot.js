@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import deptScope from './deptScope.js';
 
 // One period of one class. A multi-period lab/project block is several slots sharing a blockId.
 const timetableSlotSchema = new mongoose.Schema(
@@ -38,4 +39,5 @@ const timetableSlotSchema = new mongoose.Schema(
 timetableSlotSchema.index({ academicYear: 1, semType: 1, day: 1, period: 1 });
 timetableSlotSchema.index({ faculty: 1, academicYear: 1, semType: 1 });
 
+timetableSlotSchema.plugin(deptScope);
 export default mongoose.model('TimetableSlot', timetableSlotSchema);

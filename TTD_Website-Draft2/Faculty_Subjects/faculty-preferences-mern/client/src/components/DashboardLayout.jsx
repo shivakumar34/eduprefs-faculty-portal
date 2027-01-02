@@ -2,6 +2,7 @@ import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { Button } from './ui/button';
 import { NavLink } from './NavLink';
+import DepartmentSwitcher from './DepartmentSwitcher';
 import { Avatar, AvatarFallback } from './ui/avatar';
 import {
   DropdownMenu,
@@ -111,6 +112,7 @@ export function DashboardLayout({ children }) {
             </p>
           </div>
         </div>
+        <DepartmentSwitcher />
       </div>
 
       <nav className="flex-1 py-6 px-4 space-y-2 overflow-y-auto custom-scrollbar">
