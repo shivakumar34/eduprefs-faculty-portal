@@ -81,3 +81,18 @@ test('new people get the department name only outside IT', () => {
   assert.equal(deptNameFor('IT'), undefined);
   assert.equal(deptNameFor('EEE'), 'Electrical and Electronics Engineering');
 });
+
+import { setDepartments, DEPARTMENTS, BUILT_IN_DEPARTMENTS } from '../services/dept.js';
+test('departments added by the admin are known at once, and IT can never disappear', () => {
+  const before = DEPARTMENTS.map((d) => ({ ...d }));
+  try {
+    setDepartments([...BUILT_IN_DEPARTMENTS, { code: 'cse', name: 'Computer Science', aliases: ['CSE', ' computer  science '] }]);
+    assert.equal(deptCodeOf('Computer Science'), 'CSE');
+    assert.equal(knownCode('cse'), 'CSE');
+    assert.equal(resolveDept({ role: 'admin', department: 'IT' }, 'CSE'), 'CSE');
+    setDepartments([{ code: 'EEE', name: 'Electrical', aliases: [] }]);
+    assert.equal(knownCode('IT'), 'IT');
+  } finally {
+    setDepartments(before);
+  }
+});

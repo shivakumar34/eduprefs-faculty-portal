@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { migrateDepartments } from '../services/deptMigration.js';
+import { loadDepartments } from '../services/deptStore.js';
 
 // Opt-in (SEED_ADMIN=true): creates the admin from ADMIN_EMAIL / ADMIN_PASSWORD on an empty
 // (test) database. It only creates; an existing account is never changed.
@@ -22,6 +23,7 @@ const connectDB = async () => {
     const conn = await mongoose.connect(process.env.MONGODB_URI);
 
     console.log(`MongoDB Connected: ${conn.connection.host}`);
+    await loadDepartments().catch((e) => console.log(`departments: ${e.message}`));
     await migrateDepartments();
     await seedAdminIfAsked();
     await Promise.all(['TimetableSlot', 'TimetableChange', 'TimetableSettings', 'TimetableFacultyOrder', 'TimetableScheme'].map((n) => mongoose.models[n]).filter(Boolean).map((m) => m.createIndexes().catch((e) => console.log(`index ${m.modelName}: ${e.message}`))));

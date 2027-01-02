@@ -11,6 +11,7 @@ import SubjectsPage from './pages/SubjectsPage';
 import PreferencesPage from './pages/PreferencesPage';
 import AdminSubjectsPage from './pages/admin/AdminSubjectsPage';
 import AdminTeachersPage from './pages/admin/AdminTeachersPage';
+import AdminDepartmentsPage from './pages/admin/AdminDepartmentsPage';
 import AdminPreferencesPage from './pages/admin/AdminPreferencesPage';
 import AdminPreferenceFormPage from './pages/admin/AdminPreferenceFormPage';
 import AdminAllocationPage from './pages/admin/AdminAllocationPage';
@@ -77,6 +78,15 @@ function App() {
             }
           />
           
+          <Route
+            path="/admin/departments"
+            element={
+              <ProtectedRoute allowedRoles={['admin']}>
+                <AdminDepartmentsPage />
+              </ProtectedRoute>
+            }
+          />
+
           <Route
             path="/admin/teachers"
             element={

@@ -8,6 +8,15 @@ export const DEPARTMENTS = [
   { code: 'EEE', name: 'Electrical and Electronics Engineering', aliases: ['eee', 'electrical and electronics engineering', 'electrical & electronics engineering'] },
 ];
 export const DEFAULT_DEPT = 'IT';
+// The built-in list is the starting point; the Departments page (database) extends it while the server runs.
+export const BUILT_IN_DEPARTMENTS = DEPARTMENTS.map((d) => ({ ...d, aliases: [...d.aliases] }));
+
+// Replaces the known departments in place (so every importer sees the change). IT can never be removed.
+export const setDepartments = (rows) => {
+  const list = rows.map((r) => ({ code: String(r.code).toUpperCase(), name: r.name, aliases: (r.aliases || []).map((a) => String(a).trim().toLowerCase().replace(/\s+/g, ' ')) }));
+  if (!list.some((d) => d.code === DEFAULT_DEPT)) list.unshift(BUILT_IN_DEPARTMENTS.find((d) => d.code === DEFAULT_DEPT));
+  DEPARTMENTS.splice(0, DEPARTMENTS.length, ...list);
+};
 
 const norm = (s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
 export const knownCode = (c) => DEPARTMENTS.find((d) => d.code === String(c || '').trim().toUpperCase())?.code || null;
