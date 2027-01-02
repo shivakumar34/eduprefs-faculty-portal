@@ -145,7 +145,8 @@ const notifyNow = async (sc, docs, req) => {
         await TimetableChange.updateMany({ _id: { $in: mine.map((m) => m._id) } }, { $set: { notifiedAt: new Date() } });
         out.sent += 1;
       } catch (e) {
-        out.failed.push(u.fullName);
+        out.failed.push(`${u.fullName}${e.mailError ? ' (mail server problem)' : e.message === 'no email' ? ' (no email address)' : ''}`);
+        out.reason = out.reason || (e.mailError ? e.message : '');
       }
     }
   } catch (e) {
@@ -740,7 +741,7 @@ export const mailSend = async (req, res, next) => {
     await sendMail({ to, subject: b.testTo ? `[TEST] ${subject}` : subject, text: mailText(who.fullName, b.message), attachments, replyTo: req.user?.email, sender: b.sender && b.sender !== 'me' ? String(b.sender) : undefined, custom });
     res.json({ success: true, data: { to, files: attachments.length } });
   } catch (e) {
-    if (/^(Mail server|Type the|Mail server address)|SMTP|Invalid login|ECONN|EAUTH|ETIMEDOUT|Greeting|Username and Password|ENOTFOUND/i.test(String(e.message))) return res.status(502).json({ success: false, message: `Mail server: ${e.message}` });
+    if (e.mailError || /^(Mail server|Type the|Mail server address)|SMTP|Invalid login|ECONN|EAUTH|ETIMEDOUT|Greeting|Username and Password|ENOTFOUND/i.test(String(e.message))) return res.status(502).json({ success: false, message: `Mail server: ${e.message}` });
     next(e);
   }
 };
@@ -848,7 +849,7 @@ export const notifyChange = async (req, res, next) => {
     if (!b.testTo) await TimetableChange.updateMany({ _id: { $in: pending.map((p) => p._id) } }, { $set: { notifiedAt: new Date() } });
     res.json({ success: true, data: { to, changes: pending.length } });
   } catch (e) {
-    if (/^(Mail server|Type the|Mail server address)|SMTP|Invalid login|ECONN|EAUTH|ETIMEDOUT|Greeting|Username and Password|ENOTFOUND/i.test(String(e.message))) return res.status(502).json({ success: false, message: `Mail server: ${e.message}` });
+    if (e.mailError || /^(Mail server|Type the|Mail server address)|SMTP|Invalid login|ECONN|EAUTH|ETIMEDOUT|Greeting|Username and Password|ENOTFOUND/i.test(String(e.message))) return res.status(502).json({ success: false, message: `Mail server: ${e.message}` });
     next(e);
   }
 };

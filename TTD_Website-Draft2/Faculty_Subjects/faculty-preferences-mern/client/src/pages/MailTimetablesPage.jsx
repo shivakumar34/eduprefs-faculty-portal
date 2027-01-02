@@ -73,7 +73,7 @@ export default function MailTimetablesPage() {
       const d = await post({ facultyId: f.id, testTo });
       toast.success(`Test mail with ${d.files} PDF(s) (${f.fullName}'s pack) sent to ${d.to}`);
     } catch (e) {
-      toast.error(e.response?.data?.message || 'Test mail failed');
+      toast.error(e.response?.data?.message || 'Test mail failed', { duration: 20000 });
     } finally { setBusy(false); }
   };
 
@@ -91,11 +91,14 @@ export default function MailTimetablesPage() {
         ok += 1;
         setResult((r) => ({ ...r, [f.id]: 'sent' }));
       } catch (e) {
-        setResult((r) => ({ ...r, [f.id]: e.response?.data?.message || 'failed' }));
+        const msg = e.response?.data?.message || 'failed';
+        setResult((r) => ({ ...r, [f.id]: msg }));
+        if (e.response?.status === 502) { toast.error(msg, { duration: 20000 }); break; } // the mail server itself is the problem: it would fail for everyone
       }
     }
     setBusy(false);
-    toast.success(`${ok} of ${list.length} mails sent`);
+    if (ok === list.length) toast.success(`${ok} of ${list.length} mails sent`);
+    else if (ok) toast.message(`${ok} of ${list.length} mails sent`);
   };
 
   const choice = sender || (status?.senders?.length ? status.senders[0].id : status?.mine ? 'me' : 'typed');
