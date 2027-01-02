@@ -17,3 +17,20 @@ test('default sender from SMTP_*, extra senders from MAIL_SENDERS, passwords nev
   assert.deepEqual(senders(), []);
   Object.assign(process.env, keep);
 });
+
+import { explainMailError } from '../services/mailer.js';
+test('mail errors are explained in plain words', () => {
+  const s = { host: 'smtp.gmail.com', port: 587 };
+  assert.match(explainMailError(Object.assign(new Error('Connection timeout'), { code: 'ETIMEDOUT' }), s), /could not reach the mail server \(smtp\.gmail\.com:587\).*before any password/);
+  assert.match(explainMailError(Object.assign(new Error('Invalid login: 535 5.7.8'), { code: 'EAUTH', responseCode: 535 }), s), /refused the login/);
+  assert.match(explainMailError(Object.assign(new Error('getaddrinfo ENOTFOUND smtp.x'), { code: 'ENOTFOUND' }), s), /does not exist/);
+  assert.match(explainMailError(new Error('boom')), /could not be sent/);
+});
+test('SMTP_FROM_NAME and SMTP_REPLY_TO are used for the default sender', () => {
+  reset();
+  Object.assign(process.env, { SMTP_HOST: 'h', SMTP_USER: 'me@gmail.com', SMTP_PASS: 'p', SMTP_FROM_NAME: 'CBIT IT Dept', SMTP_REPLY_TO: 'x@cbit.ac.in' });
+  const d = senders()[0];
+  assert.match(d.from, /CBIT IT Dept.*me@gmail\.com/);
+  assert.equal(d.replyTo, 'x@cbit.ac.in');
+  reset(); Object.assign(process.env, keep);
+});

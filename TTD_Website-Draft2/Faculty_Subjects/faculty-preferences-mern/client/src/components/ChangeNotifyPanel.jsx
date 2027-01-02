@@ -33,7 +33,7 @@ export default function ChangeNotifyPanel({ sel, mailOpts, canSend, testTo }) {
     if (!/^\S+@\S+\.\S+$/.test(testTo || '')) return toast.error('Type your email address in the test box below first');
     setBusy(true);
     try { const d = (await post(f, { testTo })).data.data; toast.success(`Test mail (${f.fullName}'s changes) sent to ${d.to}`); }
-    catch (e) { toast.error(e.response?.data?.message || 'Test mail failed'); }
+    catch (e) { toast.error(e.response?.data?.message || 'Test mail failed', { duration: 20000 }); }
     finally { setBusy(false); }
   };
 
@@ -47,10 +47,15 @@ export default function ChangeNotifyPanel({ sel, mailOpts, canSend, testTo }) {
       if (stop.current) break;
       setResult((r) => ({ ...r, [f.id]: 'sending' }));
       try { await post(f); ok += 1; setResult((r) => ({ ...r, [f.id]: 'sent' })); }
-      catch (e) { setResult((r) => ({ ...r, [f.id]: e.response?.data?.message || 'failed' })); }
+      catch (e) {
+        const msg = e.response?.data?.message || 'failed';
+        setResult((r) => ({ ...r, [f.id]: msg }));
+        if (e.response?.status === 502) { toast.error(msg, { duration: 20000 }); break; } // the mail server itself is the problem: it would fail for everyone
+      }
     }
     setBusy(false);
-    toast.success(`${ok} of ${list.length} faculty informed`);
+    if (ok === list.length) toast.success(`${ok} of ${list.length} faculty informed`);
+    else if (ok) toast.message(`${ok} of ${list.length} faculty informed`);
   };
 
   const clearAll = async () => {

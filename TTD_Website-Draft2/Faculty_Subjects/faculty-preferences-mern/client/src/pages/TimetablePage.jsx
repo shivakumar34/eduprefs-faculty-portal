@@ -302,7 +302,7 @@ export default function TimetablePage() {
   const reportMail = (m) => {
     if (!m) return;
     if (m.sent) toast.success(`${m.sent} faculty mailed about the change`);
-    if (m.failed?.length) toast.error(`Could not mail: ${m.failed.join(', ')}`);
+    if (m.failed?.length) toast.error(`Could not mail: ${m.failed.join(', ')}${m.reason ? '. ' + m.reason : ''}`, { duration: 20000 });
   };
 
   const removeBlock = async (blockId) => {
@@ -699,7 +699,7 @@ function PlaceDialog({ meta, scopeParams, dialog, faculty, subjects, defaults, o
       toast.success(editing ? 'Changes saved' : 'Allotted');
       const m = res.data.mailed;
       if (m?.sent) toast.success(`${m.sent} faculty mailed about the change`);
-      if (m?.failed?.length) toast.error(`Could not mail: ${m.failed.join(', ')}`);
+      if (m?.failed?.length) toast.error(`Could not mail: ${m.failed.join(', ')}${m.reason ? '. ' + m.reason : ''}`, { duration: 20000 });
       onSaved();
     } catch (err) {
       const d = err.response?.data;
