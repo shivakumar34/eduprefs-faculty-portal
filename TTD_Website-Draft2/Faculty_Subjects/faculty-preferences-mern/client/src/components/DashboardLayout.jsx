@@ -35,7 +35,7 @@ import { InstallApp } from './InstallApp';
 const adminLinks = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { href: '/admin/departments', label: 'Departments', icon: Building2 },
-  { href: '/admin/teachers', label: 'Teachers', icon: Users, area: 'users' , group: 'Subject allocation' },
+  { href: '/admin/teachers', label: 'Teachers', icon: Users, area: 'users' },
   { href: '/admin/subjects', label: 'Subjects', icon: BookOpen, area: 'allocations' , group: 'Subject allocation' },
   { href: '/admin/preferences/forms', label: 'Preference Forms', icon: BarChart3, area: 'allocations' , group: 'Subject allocation' },
   { href: '/admin/preferences', label: 'View Submissions', icon: BarChart3, area: 'allocations' , group: 'Subject allocation' },
