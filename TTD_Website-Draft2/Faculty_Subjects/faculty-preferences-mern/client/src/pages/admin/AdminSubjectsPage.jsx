@@ -11,10 +11,12 @@ import { Label } from '../../components/ui/label';
 import { Edit2, Trash2, Plus, BookOpen, GraduationCap, FileUp } from 'lucide-react';
 import { toast } from 'sonner';
 import SubjectBulkImport from '../../components/SubjectBulkImport';
+import CopySubjectsDialog from '../../components/CopySubjectsDialog';
 
 const AdminSubjectsPage = () => {
   const [subjects, setSubjects] = useState([]);
   const [showImport, setShowImport] = useState(false);
+  const [showCopy, setShowCopy] = useState(false);
   const [allocations, setAllocations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
@@ -224,6 +226,9 @@ const AdminSubjectsPage = () => {
             <p className="text-muted-foreground mt-1">Create, edit, and organize course offerings</p>
           </div>
           <div className="flex flex-wrap gap-2">
+            <Button onClick={() => setShowCopy(true)} size="lg" variant="outline" className="shadow-sm">
+              Copy from another department
+            </Button>
             <Button onClick={() => setShowImport(true)} size="lg" variant="outline" className="shadow-sm border-indigo-200 text-indigo-700 hover:bg-indigo-50">
               <FileUp className="w-5 h-5 mr-2" /> Import from PDF / Excel
             </Button>
@@ -427,6 +432,8 @@ const AdminSubjectsPage = () => {
             </Tabs>
           </CardContent>
         </Card>
+
+        {showCopy && <CopySubjectsDialog onClose={() => setShowCopy(false)} onDone={fetchSubjects} />}
 
         {showImport && (
           <SubjectBulkImport

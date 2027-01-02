@@ -7,6 +7,8 @@ import {
   deleteSubject,
   getPeGroups,
   bulkCreateSubjects,
+  listFromDept,
+  copyFromDept,
 } from '../controllers/subjectController.js';
 import { protect, requireAccess } from '../middleware/auth.js';
 
@@ -16,6 +18,8 @@ const router = express.Router();
 router.get('/pe-groups', protect, getPeGroups);
 
 // Bulk import must be before /:id
+router.get('/from/:dept', protect, requireAccess('allocations'), listFromDept);
+router.post('/copy', protect, requireAccess('allocations'), copyFromDept);
 router.post('/bulk', protect, requireAccess('allocations'), bulkCreateSubjects);
 
 router

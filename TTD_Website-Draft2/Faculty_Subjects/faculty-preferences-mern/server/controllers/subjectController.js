@@ -1,4 +1,5 @@
 import Subject from '../models/Subject.js';
+import { knownCode, currentDept, deptFilter } from '../services/dept.js';
 
 // @desc    Get all subjects
 // @route   GET /api/subjects
@@ -210,6 +211,46 @@ export const bulkCreateSubjects = async (req, res, next) => {
       errors,
       message: `${created.length} subject(s) added, ${skipped.length} already existed, ${errors.length} had errors.`,
     });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const otherDeptSubjects = (from, ids) =>
+  Subject.find({ dept: deptFilter(from), ...(ids ? { _id: { $in: ids } } : {}) })
+    .setOptions({ allDepts: true })
+    .sort({ semesterNumber: 1, name: 1 })
+    .lean();
+
+// @desc    Subjects of another department, marked with the ones this department already has (by code)
+// @route   GET /api/subjects/from/:dept
+export const listFromDept = async (req, res, next) => {
+  try {
+    const from = knownCode(req.params.dept);
+    if (!from) return res.status(404).json({ success: false, message: 'No such department' });
+    if (from === currentDept()) return res.status(400).json({ success: false, message: 'That is this department' });
+    const [theirs, mine] = await Promise.all([otherDeptSubjects(from), Subject.find().select('code').lean()]);
+    const have = new Set(mine.map((s) => s.code));
+    res.json({ success: true, data: theirs.map((s) => ({ _id: s._id, code: s.code, name: s.name, credits: s.credits, semesterNumber: s.semesterNumber, semester: s.semester, program: s.program, exists: have.has(s.code) })) });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Copy chosen subjects of another department into this one (common courses). Codes this department already has are skipped.
+// @route   POST /api/subjects/copy   body: { from: 'IT', ids: [subjectId, ...] }
+export const copyFromDept = async (req, res, next) => {
+  try {
+    const from = knownCode(req.body.from);
+    if (!from) return res.status(404).json({ success: false, message: 'No such department' });
+    if (from === currentDept()) return res.status(400).json({ success: false, message: 'That is this department' });
+    const ids = Array.isArray(req.body.ids) ? req.body.ids : [];
+    if (!ids.length) return res.status(400).json({ success: false, message: 'Pick at least one subject' });
+    const source = await otherDeptSubjects(from, ids);
+    const have = new Set((await Subject.find({ code: { $in: source.map((s) => s.code) } }).select('code').lean()).map((s) => s.code));
+    const fresh = source.filter((s) => !have.has(s.code)).map(({ _id, createdAt, updatedAt, __v, dept, ...rest }) => rest);
+    if (fresh.length) await Subject.insertMany(fresh);
+    res.json({ success: true, copied: fresh.length, skipped: source.length - fresh.length });
   } catch (error) {
     next(error);
   }
