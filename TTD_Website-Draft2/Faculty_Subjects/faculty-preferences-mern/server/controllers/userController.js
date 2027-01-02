@@ -4,6 +4,7 @@ import Allocation from '../models/Allocation.js';
 import Preference from '../models/Preference.js';
 import PreferenceForm from '../models/PreferenceForm.js';
 import bcrypt from 'bcryptjs';
+import { inDept, deptNameFor } from '../services/dept.js';
 
 const DEFAULT_PASSWORD = process.env.DEFAULT_TEACHER_PASSWORD || 'cbitit@123';
 
@@ -22,6 +23,7 @@ export const createStaff = async (req, res, next) => {
       email,
       fullName,
       designation: designation || 'Office staff',
+      department: deptNameFor(),
       phone,
       ...(facultyId ? { facultyId } : {}),
       role: 'staff',
@@ -67,7 +69,7 @@ export const createTeacher = async (req, res, next) => {
     const teacherData = {
       email,
       fullName,
-      department,
+      department: department || deptNameFor(),
       designation,
       phone,
       role: 'teacher',
@@ -129,7 +131,7 @@ export const togglePreferenceEdit = async (req, res, next) => {
 // @access  Private/Admin
 export const getUsers = async (req, res, next) => {
   try {
-    const users = await User.find().sort({ createdAt: -1 }).lean();
+    const users = inDept(await User.find().sort({ createdAt: -1 }).lean());
 
     res.status(200).json({
       success: true,
@@ -375,7 +377,7 @@ export const bulkUploadTeachers = async (req, res, next) => {
         const teacherData = {
           email,
           fullName,
-          department: department || '',
+          department: department || deptNameFor() || '',
           designation: designation || '',
           phone: phone || '',
           role: 'teacher',

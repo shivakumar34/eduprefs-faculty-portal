@@ -65,3 +65,19 @@ test('the model plugin adds dept to the filter and to new documents', async () =
   hook.call(optOut);
   assert.equal(filters.length, before);
 });
+
+import { belongsToDept, inDept, deptNameFor } from '../services/dept.js';
+test('people are split by department; admins, blank and unknown departments stay with IT', () => {
+  const it = { role: 'teacher', department: 'Information Technology' };
+  const blank = { role: 'teacher' };
+  const visiting = { role: 'teacher', department: 'Mathematics' };
+  const aids = { role: 'teacher', department: 'AI&DS' };
+  const admin = { role: 'admin' };
+  assert.deepEqual(inDept([it, blank, visiting, aids, admin], 'IT'), [it, blank, visiting, admin]);
+  assert.deepEqual(inDept([it, blank, visiting, aids, admin], 'AIDS'), [aids, admin]);
+  assert.equal(belongsToDept(it, 'EEE'), false);
+});
+test('new people get the department name only outside IT', () => {
+  assert.equal(deptNameFor('IT'), undefined);
+  assert.equal(deptNameFor('EEE'), 'Electrical and Electronics Engineering');
+});

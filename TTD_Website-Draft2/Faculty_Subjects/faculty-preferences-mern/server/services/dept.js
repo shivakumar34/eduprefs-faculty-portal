@@ -34,3 +34,15 @@ export const resolveDept = (user, headerValue) => {
 
 // The query part for "this department". IT also matches documents written before departments existed.
 export const deptFilter = (dept = currentDept()) => (dept === DEFAULT_DEPT ? { $in: [DEFAULT_DEPT, null] } : dept);
+
+// Does this user belong to the department? Admins belong to every one. A user with no department, or with a
+// department the app does not list (visiting faculty), stays with IT, exactly as before departments existed.
+export const belongsToDept = (u, dept = currentDept()) => {
+  if (u?.role === 'admin') return true;
+  const code = deptCodeOf(u?.department);
+  return dept === DEFAULT_DEPT ? code === null || code === DEFAULT_DEPT : code === dept;
+};
+export const inDept = (users, dept = currentDept()) => users.filter((u) => belongsToDept(u, dept));
+
+// Department text to store on a new person: blank in IT (as it always was), the department's name elsewhere.
+export const deptNameFor = (dept = currentDept()) => (dept === DEFAULT_DEPT ? undefined : DEPARTMENTS.find((d) => d.code === dept)?.name);

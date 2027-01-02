@@ -1,6 +1,7 @@
 import Preference from '../models/Preference.js';
 import { hasAccess } from '../services/access.js';
 import User from '../models/User.js';
+import { inDept } from '../services/dept.js';
 import Subject from '../models/Subject.js';
 import Allocation from '../models/Allocation.js';
 import PreferenceForm from '../models/PreferenceForm.js';
@@ -195,7 +196,7 @@ export const exportPreferenceWorkbook = async (req, res, next) => {
     const [subjects, preferences, teachers, allocations] = await Promise.all([
       Subject.find(subjectFilter).lean(),
       Preference.find().populate('teacher', 'fullName email designation facultyId role').lean(),
-      User.find({ role: 'teacher' }).select('fullName email designation facultyId role').lean(),
+      User.find({ role: 'teacher' }).select('fullName email designation facultyId role department').lean().then(inDept),
       Allocation.find({ academicYear }).lean(),
     ]);
 

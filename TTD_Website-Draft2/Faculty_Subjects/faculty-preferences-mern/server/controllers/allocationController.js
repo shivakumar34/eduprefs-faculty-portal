@@ -5,6 +5,7 @@ import PreferenceForm from '../models/PreferenceForm.js';
 import { getAcademicYear } from '../utils/academicYear.js';
 import { computeAllocations } from '../services/autoAllocation.js';
 import User from '../models/User.js';
+import { inDept } from '../services/dept.js';
 import { buildAllocationReport } from '../services/allocationReport.js';
 import { buildAllocationTemplate, planAllocationImport } from '../services/allocationSheet.js';
 
@@ -368,7 +369,7 @@ const loadFormContext = async (formId, academicYear) => {
   const [subjects, extraSubjects, teachers, allocations] = await Promise.all([
     Subject.find({ _id: { $in: ids } }).lean(),
     Subject.find({ _id: { $nin: ids } }).lean(),
-    User.find({ role: 'teacher' }).select('fullName email designation facultyId').lean(),
+    User.find({ role: 'teacher' }).select('fullName email designation facultyId department').lean().then(inDept),
     Allocation.find({ academicYear }).lean(),
   ]);
   return { form, subjects, extraSubjects, teachers, allocations };
@@ -562,7 +563,7 @@ export const downloadAllocationReport = async (req, res, next) => {
     const ids = form.subjects.flatMap((g) => g.subjectIds.map((x) => x._id || x));
     const [allocations, teachers] = await Promise.all([
       Allocation.find({ academicYear }).populate('subject').lean(),
-      User.find({ role: 'teacher' }).select('fullName designation facultyId').lean(),
+      User.find({ role: 'teacher' }).select('fullName designation facultyId department').lean().then(inDept),
     ]);
     // form subjects (so unallocated ones show up) plus any HOD-added subject that got allocated
     const formSubjects = await Subject.find({ _id: { $in: ids } }).lean();
