@@ -1,0 +1,36 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+
+// Departments the app knows. IT is the original (live) department and is the default everywhere:
+// a document or user with no department is IT's. More departments are added here (and in the Department collection).
+export const DEPARTMENTS = [
+  { code: 'IT', name: 'Information Technology', aliases: ['it', 'information technology'] },
+  { code: 'AIDS', name: 'Artificial Intelligence and Data Science', aliases: ['aids', 'ai&ds', 'ai & ds', 'ai and ds', 'ai&data science', 'artificial intelligence and data science', 'csm', 'aiml'] },
+  { code: 'EEE', name: 'Electrical and Electronics Engineering', aliases: ['eee', 'electrical and electronics engineering', 'electrical & electronics engineering'] },
+];
+export const DEFAULT_DEPT = 'IT';
+
+const norm = (s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
+export const knownCode = (c) => DEPARTMENTS.find((d) => d.code === String(c || '').trim().toUpperCase())?.code || null;
+
+// "Information Technology", "IT", "AI&DS" ... -> 'IT' | 'AIDS' | 'EEE' | null (unknown / other department)
+export const deptCodeOf = (text) => {
+  const n = norm(text);
+  if (!n) return null;
+  return DEPARTMENTS.find((d) => d.code.toLowerCase() === n || d.aliases.includes(n))?.code || null;
+};
+
+const store = new AsyncLocalStorage();
+export const runInDept = (dept, fn) => store.run({ dept: knownCode(dept) || DEFAULT_DEPT }, fn);
+export const currentDept = () => store.getStore()?.dept || DEFAULT_DEPT;
+
+// Which department's data a request works on:
+//  - an admin may pick one with the X-Dept header (the college-level view); without it, their own department
+//  - everyone else always works in their own department. No department on the user = IT (the original department)
+export const resolveDept = (user, headerValue) => {
+  const own = deptCodeOf(user?.department) || DEFAULT_DEPT;
+  if (user?.role === 'admin') return knownCode(headerValue) || own;
+  return own;
+};
+
+// The query part for "this department". IT also matches documents written before departments existed.
+export const deptFilter = (dept = currentDept()) => (dept === DEFAULT_DEPT ? { $in: [DEFAULT_DEPT, null] } : dept);

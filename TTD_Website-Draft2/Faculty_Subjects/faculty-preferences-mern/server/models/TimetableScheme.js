@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import deptScope from './deptScope.js';
 
 // A class's scheme (course list) uploaded by the admin. One document per class key ("IV", "M.Tech II" ...).
 // No document = the built-in scheme of services/timetableScheme.js.
@@ -18,7 +19,7 @@ const course = new mongoose.Schema(
 
 const schema = new mongoose.Schema(
   {
-    semKey: { type: String, required: true, unique: true },
+    semKey: { type: String, required: true },
     program: { type: String, enum: ['BE', 'M.Tech'], default: 'BE' },
     regulation: { type: String, default: '' },
     groups: { type: mongoose.Schema.Types.Mixed, default: {} }, // { 'PE-I': 'Professional Elective – I (PE-I)' }
@@ -29,5 +30,8 @@ const schema = new mongoose.Schema(
   },
   { timestamps: true, minimize: false }
 );
+
+schema.plugin(deptScope);
+schema.index({ dept: 1, semKey: 1 }, { unique: true });
 
 export default mongoose.model('TimetableScheme', schema);

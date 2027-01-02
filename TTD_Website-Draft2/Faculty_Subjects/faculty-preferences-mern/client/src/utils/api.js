@@ -15,6 +15,8 @@ api.interceptors.request.use(
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
+    // The department an admin is looking at (the server ignores this for everyone else)
+    try { const d = localStorage.getItem('dept'); if (d) config.headers['X-Dept'] = d; } catch { /* ignore */ }
     return config;
   },
   (error) => {

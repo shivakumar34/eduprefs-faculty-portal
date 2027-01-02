@@ -12,6 +12,7 @@ import userRoutes from './routes/users.js';
 import allocationRoutes from './routes/allocations.js';
 import preferenceFormRoutes from './routes/preferenceForms.js';
 import timetableRoutes from './routes/timetable.js';
+import departmentRoutes from './routes/departments.js';
 
 // Load env vars
 dotenv.config();
@@ -46,6 +47,7 @@ app.use('/api/preference-forms', preferenceFormRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/allocations', allocationRoutes);
 app.use('/api/timetable', timetableRoutes);
+app.use('/api/departments', departmentRoutes);
 
 // Health check route
 app.get('/api/health', (req, res) => {

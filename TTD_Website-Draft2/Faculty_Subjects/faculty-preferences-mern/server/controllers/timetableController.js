@@ -26,7 +26,8 @@ import { buildTimetableDocx } from '../services/timetableDocx.js';
 import Subject from '../models/Subject.js';
 import Allocation from '../models/Allocation.js';
 import TimetableFacultyOrder from '../models/TimetableFacultyOrder.js';
-import { orderFaculty, isItFaculty } from '../services/timetableFacultyOrder.js';
+import { orderFaculty, isDeptFaculty } from '../services/timetableFacultyOrder.js';
+import { currentDept } from '../services/dept.js';
 import { SUBJECT_HINTS, firstYearFromSlots, labsState, cleanLabs, buildFirstYearLabsWorkbook } from '../services/firstYearLabs.js';
 import { isRelieved } from '../services/facultyOrder.js';
 import { diffBlocks, changeMailText } from '../services/changeLog.js';
@@ -331,7 +332,7 @@ const orderedFaculty = async (select) => {
     User.find({ role: 'teacher' }).select(select).lean(),
     TimetableFacultyOrder.findOne({ key: 'default' }).lean(),
   ]);
-  return orderFaculty(users, saved?.ids || []).map((u) => ({ ...u, group: isItFaculty(u) ? 'it' : 'other' }));
+  return orderFaculty(users, saved?.ids || []).map((u) => ({ ...u, group: isDeptFaculty(u, currentDept()) ? 'it' : 'other' })); // 'it' = own department
 };
 
 // @desc   Faculty directory for the timetable pickers, in the timetable order

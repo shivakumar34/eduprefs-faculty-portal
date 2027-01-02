@@ -1,6 +1,7 @@
 import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
 import { hasAccess } from '../services/access.js';
+import { resolveDept, runInDept } from '../services/dept.js';
 
 export const protect = async (req, res, next) => {
   try {
@@ -32,7 +33,9 @@ export const protect = async (req, res, next) => {
         });
       }
 
-      next();
+      // Everything after this point works inside the user's department (an admin may pick one with X-Dept)
+      req.dept = resolveDept(req.user, req.headers['x-dept']);
+      runInDept(req.dept, () => next());
     } catch (error) {
       return res.status(401).json({
         success: false,

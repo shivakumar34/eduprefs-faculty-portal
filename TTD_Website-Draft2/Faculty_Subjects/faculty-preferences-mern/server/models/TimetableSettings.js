@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import deptScope from './deptScope.js';
 
 const person = { role: String, name: String, email: String, phone: String };
 
@@ -33,6 +34,7 @@ const settingsSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
-settingsSchema.index({ academicYear: 1, semType: 1 }, { unique: true });
+settingsSchema.plugin(deptScope);
+settingsSchema.index({ dept: 1, academicYear: 1, semType: 1 }, { unique: true });
 
 export default mongoose.model('TimetableSettings', settingsSchema);
