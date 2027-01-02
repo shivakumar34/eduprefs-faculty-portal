@@ -26,7 +26,7 @@ const connectDB = async () => {
     await loadDepartments().catch((e) => console.log(`departments: ${e.message}`));
     await migrateDepartments();
     await seedAdminIfAsked();
-    await Promise.all(['TimetableSlot', 'TimetableChange', 'TimetableSettings', 'TimetableFacultyOrder', 'TimetableScheme'].map((n) => mongoose.models[n]).filter(Boolean).map((m) => m.createIndexes().catch((e) => console.log(`index ${m.modelName}: ${e.message}`))));
+    await Promise.all(['TimetableSlot', 'TimetableChange', 'TimetableSettings', 'TimetableFacultyOrder', 'TimetableScheme', 'Subject', 'Allocation', 'Preference', 'PreferenceForm'].map((n) => mongoose.models[n]).filter(Boolean).map((m) => m.createIndexes().catch((e) => console.log(`index ${m.modelName}: ${e.message}`))));
   } catch (error) {
     console.error(`Error: ${error.message}`);
     process.exit(1);

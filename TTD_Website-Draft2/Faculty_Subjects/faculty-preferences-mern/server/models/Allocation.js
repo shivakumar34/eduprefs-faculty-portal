@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { getAcademicYear } from '../utils/academicYear.js';
+import deptScope from './deptScope.js';
 
 const allocationSchema = new mongoose.Schema(
   {
@@ -38,6 +39,8 @@ const allocationSchema = new mongoose.Schema(
 // subject per academic year. NOTE: databases created before this change still have the
 // old unique {subject, academicYear} index - run `npm run fix:allocation-index` once.
 allocationSchema.index({ subject: 1, teacher: 1, academicYear: 1 }, { unique: true });
+
+allocationSchema.plugin(deptScope);
 
 const Allocation = mongoose.model('Allocation', allocationSchema);
 

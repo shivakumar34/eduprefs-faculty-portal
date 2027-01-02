@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import deptScope from './deptScope.js';
 
 const preferenceSchema = new mongoose.Schema(
   {
@@ -46,6 +47,8 @@ const preferenceSchema = new mongoose.Schema(
     timestamps: true,
   }
 );
+
+preferenceSchema.plugin(deptScope);
 
 const Preference = mongoose.model('Preference', preferenceSchema);
 

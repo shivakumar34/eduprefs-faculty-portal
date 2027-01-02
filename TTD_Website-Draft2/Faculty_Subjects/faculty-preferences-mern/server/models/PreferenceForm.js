@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import deptScope from './deptScope.js';
 
 const preferenceFormSchema = new mongoose.Schema(
   {
@@ -144,6 +145,8 @@ const preferenceFormSchema = new mongoose.Schema(
     timestamps: true,
   }
 );
+
+preferenceFormSchema.plugin(deptScope);
 
 const PreferenceForm = mongoose.model('PreferenceForm', preferenceFormSchema);
 

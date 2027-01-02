@@ -96,3 +96,14 @@ test('departments added by the admin are known at once, and IT can never disappe
     setDepartments(before);
   }
 });
+
+import Subject from '../models/Subject.js';
+import Allocation from '../models/Allocation.js';
+import Preference from '../models/Preference.js';
+import PreferenceForm from '../models/PreferenceForm.js';
+test('subjects, allocations, preferences and forms are kept inside a department', () => {
+  for (const M of [Subject, Allocation, Preference, PreferenceForm]) assert.ok(M.schema.path('dept'), `${M.modelName} has dept`);
+  const idx = Subject.schema.indexes().find(([k]) => k.dept && k.code);
+  assert.ok(idx && idx[1].unique, 'subject code is unique per department');
+  assert.ok(!Subject.schema.path('code').options.unique, 'no global unique on the code');
+});

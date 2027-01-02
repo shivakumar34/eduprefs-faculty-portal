@@ -10,6 +10,10 @@ const LEGACY = [
   ['timetablesettings', 'academicYear_1_semType_1'],
   ['timetablefacultyorders', 'key_1'],
   ['timetableschemes', 'semKey_1'],
+  ['subjects', 'code_1'],
+  ['allocations', null],
+  ['preferences', null],
+  ['preferenceforms', null],
 ];
 
 export const migrateDepartments = async (log = console.log) => {

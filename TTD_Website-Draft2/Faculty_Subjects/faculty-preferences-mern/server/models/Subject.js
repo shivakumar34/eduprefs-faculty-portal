@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import deptScope from './deptScope.js';
 
 const subjectSchema = new mongoose.Schema(
   {
@@ -10,7 +11,6 @@ const subjectSchema = new mongoose.Schema(
     code: {
       type: String,
       required: [true, 'Subject code is required'],
-      unique: true,
       uppercase: true,
       trim: true,
     },
@@ -68,6 +68,10 @@ const subjectSchema = new mongoose.Schema(
     timestamps: true,
   }
 );
+
+subjectSchema.plugin(deptScope);
+// a code is unique inside a department (two departments may both have a course called CS101)
+subjectSchema.index({ dept: 1, code: 1 }, { unique: true });
 
 const Subject = mongoose.model('Subject', subjectSchema);
 
