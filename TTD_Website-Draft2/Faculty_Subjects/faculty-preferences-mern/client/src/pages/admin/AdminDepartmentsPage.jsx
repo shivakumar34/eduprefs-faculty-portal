@@ -10,9 +10,16 @@ import api from '../../utils/api';
 
 // The departments the portal serves. Adding one here makes it appear in the sidebar switcher at once;
 // its teachers, timetables and settings start empty and are kept apart from every other department.
+const ModeSelect = ({ value, onChange }) => (
+  <select className="w-full rounded-md border px-3 py-2 text-sm" value={value} onChange={(e) => onChange(e.target.value)}>
+    <option value="preferences">Preference forms, then allocation (faculty choose, in-charge allocates)</option>
+    <option value="direct">Direct (in-charge picks the faculty for each subject, no forms)</option>
+  </select>
+);
+
 const AdminDepartmentsPage = () => {
   const [list, setList] = useState([]);
-  const [form, setForm] = useState({ code: '', name: '', aliases: '' });
+  const [form, setForm] = useState({ code: '', name: '', aliases: '', allocationMode: 'preferences' });
   const [editing, setEditing] = useState(null); // { code, name, aliases }
   const [busy, setBusy] = useState(false);
 
@@ -42,7 +49,7 @@ const AdminDepartmentsPage = () => {
   const save = async () => {
     setBusy(true);
     try {
-      await api.put(`/departments/${editing.code}`, { name: editing.name, aliases: editing.aliases });
+      await api.put(`/departments/${editing.code}`, { name: editing.name, aliases: editing.aliases, allocationMode: editing.allocationMode });
       done('Saved');
     } catch (err) { fail(err); } finally { setBusy(false); }
   };
@@ -65,6 +72,7 @@ const AdminDepartmentsPage = () => {
                     <div className="font-semibold">{d.code}</div>
                     <div><Label>Name</Label><Input value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} /></div>
                     <div><Label>Other spellings (comma separated)</Label><Input value={editing.aliases} onChange={(e) => setEditing({ ...editing, aliases: e.target.value })} placeholder="ai&ds, ai and ds" /></div>
+                    <div><Label>How subjects are allocated</Label><ModeSelect value={editing.allocationMode} onChange={(v) => setEditing({ ...editing, allocationMode: v })} /></div>
                     <div className="flex gap-2">
                       <Button size="sm" onClick={save} disabled={busy}><Check className="h-4 w-4 mr-1" /> Save</Button>
                       <Button size="sm" variant="outline" onClick={() => setEditing(null)}><X className="h-4 w-4 mr-1" /> Cancel</Button>
@@ -75,9 +83,10 @@ const AdminDepartmentsPage = () => {
                     <div>
                       <div className="font-semibold">{d.code} <span className="font-normal text-muted-foreground">- {d.name}</span></div>
                       <div className="text-xs text-muted-foreground">Spellings: {d.aliases.join(', ') || 'none'}</div>
+                      <div className="text-xs text-muted-foreground">Allocation: {d.allocationMode === 'direct' ? 'in-charge assigns faculty directly' : 'preference forms and allocation'}</div>
                     </div>
                     <div className="flex gap-2">
-                      <Button size="sm" variant="outline" onClick={() => setEditing({ code: d.code, name: d.name, aliases: d.aliases.join(', ') })}><Pencil className="h-4 w-4 mr-1" /> Edit</Button>
+                      <Button size="sm" variant="outline" onClick={() => setEditing({ code: d.code, name: d.name, aliases: d.aliases.join(', '), allocationMode: d.allocationMode || 'preferences' })}><Pencil className="h-4 w-4 mr-1" /> Edit</Button>
                       {d.code !== 'IT' && <Button size="sm" variant="outline" className="text-red-600" disabled={busy} onClick={() => remove(d)}><Trash2 className="h-4 w-4 mr-1" /> Delete</Button>}
                     </div>
                   </div>
@@ -96,6 +105,7 @@ const AdminDepartmentsPage = () => {
                 <div className="sm:col-span-2"><Label>Full name</Label><Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Computer Science and Engineering" required /></div>
               </div>
               <div><Label>Other spellings (optional, comma separated)</Label><Input value={form.aliases} onChange={(e) => setForm({ ...form, aliases: e.target.value })} placeholder="cs, comp sci" /></div>
+              <div><Label>How subjects are allocated</Label><ModeSelect value={form.allocationMode} onChange={(v) => setForm({ ...form, allocationMode: v })} /></div>
               <Button type="submit" disabled={busy}><Plus className="h-4 w-4 mr-1" /> Add department</Button>
             </form>
           </CardContent>

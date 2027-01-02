@@ -13,7 +13,7 @@ export const BUILT_IN_DEPARTMENTS = DEPARTMENTS.map((d) => ({ ...d, aliases: [..
 
 // Replaces the known departments in place (so every importer sees the change). IT can never be removed.
 export const setDepartments = (rows) => {
-  const list = rows.map((r) => ({ code: String(r.code).toUpperCase(), name: r.name, aliases: (r.aliases || []).map((a) => String(a).trim().toLowerCase().replace(/\s+/g, ' ')) }));
+  const list = rows.map((r) => ({ code: String(r.code).toUpperCase(), name: r.name, aliases: (r.aliases || []).map((a) => String(a).trim().toLowerCase().replace(/\s+/g, ' ')), allocationMode: r.allocationMode === 'direct' ? 'direct' : 'preferences' }));
   if (!list.some((d) => d.code === DEFAULT_DEPT)) list.unshift(BUILT_IN_DEPARTMENTS.find((d) => d.code === DEFAULT_DEPT));
   DEPARTMENTS.splice(0, DEPARTMENTS.length, ...list);
 };

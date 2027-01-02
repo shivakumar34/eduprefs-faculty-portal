@@ -107,3 +107,16 @@ test('subjects, allocations, preferences and forms are kept inside a department'
   assert.ok(idx && idx[1].unique, 'subject code is unique per department');
   assert.ok(!Subject.schema.path('code').options.unique, 'no global unique on the code');
 });
+
+test('each department keeps its allocation mode; the default is preference forms', () => {
+  const before = DEPARTMENTS.map((d) => ({ ...d }));
+  try {
+    setDepartments([...BUILT_IN_DEPARTMENTS, { code: 'CSE', name: 'Computer Science', aliases: [], allocationMode: 'direct' }, { code: 'MECH', name: 'Mechanical', aliases: [], allocationMode: 'weird' }]);
+    const mode = (c) => DEPARTMENTS.find((d) => d.code === c).allocationMode;
+    assert.equal(mode('IT'), 'preferences');
+    assert.equal(mode('CSE'), 'direct');
+    assert.equal(mode('MECH'), 'preferences');
+  } finally {
+    setDepartments(before);
+  }
+});

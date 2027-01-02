@@ -13,6 +13,7 @@ import {
   commitAllocationImport,
   publishAllocations,
   downloadAllocationReport,
+  listDeptTeachers,
 } from '../controllers/allocationController.js';
 import { protect, requireAccess } from '../middleware/auth.js';
 
@@ -23,6 +24,7 @@ router.use(protect);
 router.route('/').get(requireAccess('allocations', 'allocationsView'), getAllocations);
 
 router.route('/my-subjects').get(getMyAllocations);
+router.route('/teachers').get(requireAccess('allocations'), listDeptTeachers);
 
 router
   .route('/subjects-preferences')

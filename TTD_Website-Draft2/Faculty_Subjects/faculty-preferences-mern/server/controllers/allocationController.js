@@ -175,7 +175,7 @@ export const allocateSubjects = async (req, res, next) => {
 // @access  Private/Admin
 export const allocateManual = async (req, res, next) => {
   try {
-    const { subjectId, teacherId, academicYear } = req.body;
+    const { subjectId, teacherId, academicYear, published } = req.body;
     const year = academicYear || getAcademicYear();
 
     if (!subjectId || !teacherId) {
@@ -199,6 +199,7 @@ export const allocateManual = async (req, res, next) => {
       teacher: teacherId,
       allocatedBy: req.user._id,
       academicYear: year,
+      ...(published === true ? { published: true } : {}), // direct assignment in a department without preference forms is visible at once
     });
 
     res.status(201).json({
@@ -582,6 +583,17 @@ export const downloadAllocationReport = async (req, res, next) => {
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', `attachment; filename="Subject_Allocation_${academicYear}.xlsx"`);
     res.send(Buffer.from(buffer));
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Teachers of this department to pick from when assigning subjects directly
+// @route   GET /api/allocations/teachers
+export const listDeptTeachers = async (req, res, next) => {
+  try {
+    const teachers = inDept(await User.find({ role: 'teacher' }).select('fullName designation facultyId department').sort({ fullName: 1 }).lean());
+    res.json({ success: true, data: teachers.map(({ _id, fullName, designation, facultyId }) => ({ _id, fullName, designation, facultyId })) });
   } catch (error) {
     next(error);
   }

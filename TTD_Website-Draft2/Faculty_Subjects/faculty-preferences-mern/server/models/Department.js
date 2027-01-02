@@ -7,6 +7,9 @@ const schema = new mongoose.Schema(
     name: { type: String, required: true, trim: true },
     // lower-case spellings people type in a teacher's department field ("ai&ds", "artificial intelligence and data science")
     aliases: { type: [String], default: [] },
+    // 'preferences' = faculty fill preference forms and subjects are allocated (the IT way);
+    // 'direct' = the in-charge picks the faculty for each subject themselves, no forms
+    allocationMode: { type: String, enum: ['preferences', 'direct'], default: 'preferences' },
   },
   { timestamps: true }
 );

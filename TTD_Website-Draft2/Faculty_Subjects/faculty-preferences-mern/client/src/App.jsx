@@ -14,7 +14,7 @@ import AdminTeachersPage from './pages/admin/AdminTeachersPage';
 import AdminDepartmentsPage from './pages/admin/AdminDepartmentsPage';
 import AdminPreferencesPage from './pages/admin/AdminPreferencesPage';
 import AdminPreferenceFormPage from './pages/admin/AdminPreferenceFormPage';
-import AdminAllocationPage from './pages/admin/AdminAllocationPage';
+import AllocateSwitch from './pages/admin/AllocateSwitch';
 import TimetablePage from './pages/TimetablePage';
 import CourseCoordinatorsPage from './pages/CourseCoordinatorsPage';
 import FirstYearLabsPage from './pages/FirstYearLabsPage';
@@ -118,7 +118,7 @@ function App() {
             path="/admin/allocate"
             element={
               <ProtectedRoute access="allocations">
-                <AdminAllocationPage />
+                <AllocateSwitch />
               </ProtectedRoute>
             }
           />

@@ -25,7 +25,7 @@ const aliasesFor = (code, name, extra) => [...new Set([spell(code), spell(name),
 router.get('/', protect, async (req, res, next) => {
   try {
     await loadDepartments().catch(() => {}); // pick up changes made on another instance
-    res.json({ success: true, data: { departments: DEPARTMENTS.map(({ code, name, aliases }) => ({ code, name, aliases })), current: req.dept, canSwitch: req.user.role === 'admin' } });
+    res.json({ success: true, data: { departments: DEPARTMENTS.map(({ code, name, aliases, allocationMode }) => ({ code, name, aliases, allocationMode })), current: req.dept, canSwitch: req.user.role === 'admin' } });
   } catch (e) {
     next(e);
   }
@@ -42,9 +42,9 @@ router.post('/', protect, authorize('admin'), async (req, res, next) => {
     const aliases = aliasesFor(code, name, req.body.aliases);
     const clash = DEPARTMENTS.find((d) => d.code === code || d.aliases.some((a) => aliases.includes(a)));
     if (clash) return res.status(409).json({ success: false, message: `Already used by ${clash.code} (${clash.name})` });
-    await Department.create({ code, name, aliases });
+    await Department.create({ code, name, aliases, allocationMode: req.body.allocationMode === 'direct' ? 'direct' : 'preferences' });
     await loadDepartments();
-    res.status(201).json({ success: true, data: DEPARTMENTS.map(({ code: c, name: n, aliases: a }) => ({ code: c, name: n, aliases: a })) });
+    res.status(201).json({ success: true, data: DEPARTMENTS.map(({ code: c, name: n, aliases: a, allocationMode: m }) => ({ code: c, name: n, aliases: a, allocationMode: m })) });
   } catch (e) {
     next(e);
   }
@@ -62,9 +62,10 @@ router.put('/:code', protect, authorize('admin'), async (req, res, next) => {
     const aliases = aliasesFor(code, name, req.body.aliases ?? d.aliases);
     const clash = DEPARTMENTS.find((x) => x.code !== code && x.aliases.some((a) => aliases.includes(a)));
     if (clash) return res.status(409).json({ success: false, message: `A spelling is already used by ${clash.code} (${clash.name})` });
-    await Department.findOneAndUpdate({ code }, { name, aliases }, { upsert: true, setDefaultsOnInsert: true });
+    const allocationMode = req.body.allocationMode === 'direct' ? 'direct' : req.body.allocationMode === 'preferences' ? 'preferences' : d.allocationMode || 'preferences';
+    await Department.findOneAndUpdate({ code }, { name, aliases, allocationMode }, { upsert: true, setDefaultsOnInsert: true });
     await loadDepartments();
-    res.json({ success: true, data: DEPARTMENTS.map(({ code: c, name: n, aliases: a }) => ({ code: c, name: n, aliases: a })), note: code === DEFAULT_DEPT ? 'IT is the original department and cannot be removed' : undefined });
+    res.json({ success: true, data: DEPARTMENTS.map(({ code: c, name: n, aliases: a, allocationMode: m }) => ({ code: c, name: n, aliases: a, allocationMode: m })), note: code === DEFAULT_DEPT ? 'IT is the original department and cannot be removed' : undefined });
   } catch (e) {
     next(e);
   }
@@ -91,7 +92,7 @@ router.delete('/:code', protect, authorize('admin'), async (req, res, next) => {
     if (used.length) return res.status(409).json({ success: false, message: `${code} still has ${used.join(', ')}. Delete or move those first.` });
     await Department.deleteOne({ code });
     await loadDepartments();
-    res.json({ success: true, data: DEPARTMENTS.map(({ code: c, name: n, aliases: a }) => ({ code: c, name: n, aliases: a })) });
+    res.json({ success: true, data: DEPARTMENTS.map(({ code: c, name: n, aliases: a, allocationMode: m }) => ({ code: c, name: n, aliases: a, allocationMode: m })) });
   } catch (e) {
     next(e);
   }

@@ -3,6 +3,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { Button } from './ui/button';
 import { NavLink } from './NavLink';
 import DepartmentSwitcher from './DepartmentSwitcher';
+import useDeptInfo, { isDirectAllocation } from '../hooks/useDeptInfo';
 import { Avatar, AvatarFallback } from './ui/avatar';
 import {
   DropdownMenu,
@@ -74,11 +75,14 @@ export function DashboardLayout({ children }) {
 
   // A teacher who was given areas keeps the faculty menu and gets the management pages of those areas added
   const extraLinks = adminLinks.filter((l) => l.area && can(l.area) && !teacherLinks.some((t) => t.href === l.href));
-  const navLinks = isStaff
+  const deptInfo = useDeptInfo();
+  // a department that assigns subjects directly has no preference forms or submissions
+  const noForms = isDirectAllocation(deptInfo) ? ['/admin/preferences/forms', '/admin/preferences', '/preferences'] : [];
+  const navLinks = (isStaff
     ? staffLinks.filter((l) => !l.area || can(l.area))
     : isAdmin
     ? adminLinks
-    : [...teacherLinks.slice(0, -1), ...extraLinks.map((l) => ({ ...l, label: l.href === '/admin/subjects' ? 'Manage Subjects' : l.label })), teacherLinks[teacherLinks.length - 1]];
+    : [...teacherLinks.slice(0, -1), ...extraLinks.map((l) => ({ ...l, label: l.href === '/admin/subjects' ? 'Manage Subjects' : l.label })), teacherLinks[teacherLinks.length - 1]]).filter((l) => !noForms.includes(l.href));
 
   // Links that share a `group` fold into one menu placed where the first of them is
   const [openGroups, setOpenGroups] = useState({});
