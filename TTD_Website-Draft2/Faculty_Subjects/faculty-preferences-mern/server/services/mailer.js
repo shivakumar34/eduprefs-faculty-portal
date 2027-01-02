@@ -65,6 +65,16 @@ export const explainMailError = (e, s = {}) => {
   return `${what} ${fix} [Technical detail: ${[code, raw].filter(Boolean).join(' - ').slice(0, 200)}]`;
 };
 
+// The address a reader can reply to: the reply-to if one is set, else the sender's own address
+export const replyAddress = (s) => {
+  const pick = (v) => (String(v || '').match(/[^\s<>"']+@[^\s<>"']+\.[^\s<>"']+/) || [])[0] || '';
+  return pick(s.replyTo) || pick(s.from) || pick(s.user);
+};
+export const withReplyLine = (text, s) => {
+  const a = replyAddress(s);
+  return !a || String(text).includes(a) ? text : `${String(text).replace(/\s+$/, '')}\n\nFor any clarification, you can reply to this mail (${a}).\n`;
+};
+
 const transports = new Map();
 export const sendMail = async ({ to, subject, text, attachments, replyTo, sender, custom }) => {
   const all = senders();
@@ -74,7 +84,7 @@ export const sendMail = async ({ to, subject, text, attachments, replyTo, sender
   const key = `${s.id}|${s.host}|${s.port}|${s.user}|${s.pass}`;
   if (!transports.has(key)) transports.set(key, nodemailer.createTransport({ host: s.host, port: s.port, secure: s.secure, auth: { user: s.user, pass: s.pass }, connectionTimeout: 15000, greetingTimeout: 15000, socketTimeout: 60000 }));
   try {
-    return await transports.get(key).sendMail({ from: s.from, to, subject, text, attachments, replyTo: s.replyTo || replyTo || undefined });
+    return await transports.get(key).sendMail({ from: s.from, to, subject, text: withReplyLine(text, s), attachments, replyTo: s.replyTo || replyTo || undefined });
   } catch (e) {
     const err = new Error(explainMailError(e, s));
     err.mailError = true;

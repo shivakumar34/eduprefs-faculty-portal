@@ -34,3 +34,12 @@ test('SMTP_FROM_NAME and SMTP_REPLY_TO are used for the default sender', () => {
   assert.equal(d.replyTo, 'x@cbit.ac.in');
   reset(); Object.assign(process.env, keep);
 });
+
+import { replyAddress, withReplyLine } from '../services/mailer.js';
+test('timetable mails tell the reader which address to reply to', () => {
+  const s = { from: '"CBIT IT Dept" <shivakumarn_it@cbit.ac.in>', user: 'x@smtp-brevo.com', replyTo: '' };
+  assert.equal(replyAddress(s), 'shivakumarn_it@cbit.ac.in');
+  assert.equal(replyAddress({ ...s, replyTo: 'a@b.in' }), 'a@b.in');
+  assert.match(withReplyLine('Dear A,\n\nHi\n', s), /reply to this mail \(shivakumarn_it@cbit\.ac\.in\)\.\n$/);
+  assert.equal(withReplyLine('write to shivakumarn_it@cbit.ac.in', s), 'write to shivakumarn_it@cbit.ac.in');
+});
