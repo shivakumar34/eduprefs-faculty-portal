@@ -27,7 +27,7 @@ import Subject from '../models/Subject.js';
 import Allocation from '../models/Allocation.js';
 import TimetableFacultyOrder from '../models/TimetableFacultyOrder.js';
 import { orderFaculty, isDeptFaculty } from '../services/timetableFacultyOrder.js';
-import { currentDept } from '../services/dept.js';
+import { currentDept, deptMailLabel } from '../services/dept.js';
 import { SUBJECT_HINTS, firstYearFromSlots, labsState, cleanLabs, buildFirstYearLabsWorkbook } from '../services/firstYearLabs.js';
 import { isRelieved } from '../services/facultyOrder.js';
 import { diffBlocks, changeMailText } from '../services/changeLog.js';
@@ -138,8 +138,8 @@ const notifyNow = async (sc, docs, req) => {
         if (!/^\S+@\S+\.\S+$/.test(u.email || '')) throw new Error('no email');
         await sendMail({
           to: u.email,
-          subject: `Change in your timetable ${sc.academicYear} ${sc.semType} semester - Dept. of IT`,
-          text: changeMailText(u.fullName, mine, { portalUrl: process.env.CLIENT_URL || 'https://eduprefs.vercel.app' }),
+          subject: `Change in your timetable ${sc.academicYear} ${sc.semType} semester - ${deptMailLabel()}`,
+          text: changeMailText(u.fullName, mine, { portalUrl: process.env.CLIENT_URL || 'https://eduprefs.vercel.app', deptLabel: deptMailLabel() }),
           replyTo: req.user?.email,
           custom,
         });
@@ -738,7 +738,7 @@ export const mailSend = async (req, res, next) => {
       attachments.push({ filename: `${timetableFileBase({ ...opts, facultyName: who.fullName })}.pdf`, content: await buildTimetablePdf(opts), contentType: 'application/pdf' });
     }
     const custom = await customFor(req, b);
-    const subject = String(b.subject || '').trim() || `Timetable ${sc.academicYear} ${sc.semType} semester - Dept. of IT`;
+    const subject = String(b.subject || '').trim() || `Timetable ${sc.academicYear} ${sc.semType} semester - ${deptMailLabel()}`;
     await sendMail({ to, subject: b.testTo ? `[TEST] ${subject}` : subject, text: mailText(who.fullName, b.message), attachments, replyTo: req.user?.email, sender: b.sender && b.sender !== 'me' ? String(b.sender) : undefined, custom });
     res.json({ success: true, data: { to, files: attachments.length } });
   } catch (e) {
@@ -838,11 +838,11 @@ export const notifyChange = async (req, res, next) => {
     const to = String(b.testTo || who.email || '').trim();
     if (!/^\S+@\S+\.\S+$/.test(to)) return res.status(400).json({ success: false, message: `${who.fullName}: no valid email address` });
     const custom = await customFor(req, b);
-    const subject = `Change in your timetable ${sc.academicYear} ${sc.semType} semester - Dept. of IT`;
+    const subject = `Change in your timetable ${sc.academicYear} ${sc.semType} semester - ${deptMailLabel()}`;
     await sendMail({
       to,
       subject: b.testTo ? `[TEST] ${subject}` : subject,
-      text: changeMailText(who.fullName, pending, { portalUrl: process.env.CLIENT_URL || 'https://eduprefs.vercel.app', note: b.note }),
+      text: changeMailText(who.fullName, pending, { portalUrl: process.env.CLIENT_URL || 'https://eduprefs.vercel.app', note: b.note, deptLabel: deptMailLabel() }),
       replyTo: req.user?.email,
       sender: b.sender && b.sender !== 'me' ? String(b.sender) : undefined,
       custom,

@@ -14,6 +14,9 @@ import TimetableScheme from '../models/TimetableScheme.js';
 import { DEPARTMENTS, DEFAULT_DEPT, deptCodeOf } from '../services/dept.js';
 import { loadDepartments } from '../services/deptStore.js';
 
+// '' = none; null = not an email
+const cleanReply = (v) => { const t = String(v ?? '').trim().toLowerCase(); return !t ? '' : /^\S+@\S+\.\S+$/.test(t) ? t : null; };
+
 const router = express.Router();
 
 const spell = (s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
@@ -25,7 +28,7 @@ const aliasesFor = (code, name, extra) => [...new Set([spell(code), spell(name),
 router.get('/', protect, async (req, res, next) => {
   try {
     await loadDepartments().catch(() => {}); // pick up changes made on another instance
-    res.json({ success: true, data: { departments: DEPARTMENTS.map(({ code, name, aliases, allocationMode }) => ({ code, name, aliases, allocationMode })), current: req.dept, canSwitch: req.user.role === 'admin' } });
+    res.json({ success: true, data: { departments: DEPARTMENTS.map(({ code, name, aliases, allocationMode, replyTo }) => ({ code, name, aliases, allocationMode, replyTo: replyTo || '' })), current: req.dept, canSwitch: req.user.role === 'admin' } });
   } catch (e) {
     next(e);
   }
@@ -42,9 +45,11 @@ router.post('/', protect, authorize('admin'), async (req, res, next) => {
     const aliases = aliasesFor(code, name, req.body.aliases);
     const clash = DEPARTMENTS.find((d) => d.code === code || d.aliases.some((a) => aliases.includes(a)));
     if (clash) return res.status(409).json({ success: false, message: `Already used by ${clash.code} (${clash.name})` });
-    await Department.create({ code, name, aliases, allocationMode: req.body.allocationMode === 'direct' ? 'direct' : 'preferences' });
+    const replyTo = cleanReply(req.body.replyTo);
+    if (replyTo === null) return res.status(400).json({ success: false, message: 'Reply address must be a valid email, or blank' });
+    await Department.create({ code, name, aliases, replyTo, allocationMode: req.body.allocationMode === 'direct' ? 'direct' : 'preferences' });
     await loadDepartments();
-    res.status(201).json({ success: true, data: DEPARTMENTS.map(({ code: c, name: n, aliases: a, allocationMode: m }) => ({ code: c, name: n, aliases: a, allocationMode: m })) });
+    res.status(201).json({ success: true, data: DEPARTMENTS.map(({ code: c, name: n, aliases: a, allocationMode: m, replyTo: r }) => ({ code: c, name: n, aliases: a, allocationMode: m, replyTo: r || '' })) });
   } catch (e) {
     next(e);
   }
@@ -63,9 +68,11 @@ router.put('/:code', protect, authorize('admin'), async (req, res, next) => {
     const clash = DEPARTMENTS.find((x) => x.code !== code && x.aliases.some((a) => aliases.includes(a)));
     if (clash) return res.status(409).json({ success: false, message: `A spelling is already used by ${clash.code} (${clash.name})` });
     const allocationMode = req.body.allocationMode === 'direct' ? 'direct' : req.body.allocationMode === 'preferences' ? 'preferences' : d.allocationMode || 'preferences';
-    await Department.findOneAndUpdate({ code }, { name, aliases, allocationMode }, { upsert: true, setDefaultsOnInsert: true });
+    const replyTo = req.body.replyTo === undefined ? d.replyTo || '' : cleanReply(req.body.replyTo);
+    if (replyTo === null) return res.status(400).json({ success: false, message: 'Reply address must be a valid email, or blank' });
+    await Department.findOneAndUpdate({ code }, { name, aliases, allocationMode, replyTo }, { upsert: true, setDefaultsOnInsert: true });
     await loadDepartments();
-    res.json({ success: true, data: DEPARTMENTS.map(({ code: c, name: n, aliases: a, allocationMode: m }) => ({ code: c, name: n, aliases: a, allocationMode: m })), note: code === DEFAULT_DEPT ? 'IT is the original department and cannot be removed' : undefined });
+    res.json({ success: true, data: DEPARTMENTS.map(({ code: c, name: n, aliases: a, allocationMode: m, replyTo: r }) => ({ code: c, name: n, aliases: a, allocationMode: m, replyTo: r || '' })), note: code === DEFAULT_DEPT ? 'IT is the original department and cannot be removed' : undefined });
   } catch (e) {
     next(e);
   }
@@ -92,7 +99,7 @@ router.delete('/:code', protect, authorize('admin'), async (req, res, next) => {
     if (used.length) return res.status(409).json({ success: false, message: `${code} still has ${used.join(', ')}. Delete or move those first.` });
     await Department.deleteOne({ code });
     await loadDepartments();
-    res.json({ success: true, data: DEPARTMENTS.map(({ code: c, name: n, aliases: a, allocationMode: m }) => ({ code: c, name: n, aliases: a, allocationMode: m })) });
+    res.json({ success: true, data: DEPARTMENTS.map(({ code: c, name: n, aliases: a, allocationMode: m, replyTo: r }) => ({ code: c, name: n, aliases: a, allocationMode: m, replyTo: r || '' })) });
   } catch (e) {
     next(e);
   }

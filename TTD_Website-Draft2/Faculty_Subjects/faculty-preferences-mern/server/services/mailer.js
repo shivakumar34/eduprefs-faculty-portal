@@ -1,4 +1,5 @@
 import nodemailer from 'nodemailer';
+import { DEPARTMENTS, currentDept } from './dept.js';
 
 // Mail is sent through SMTP accounts set in the server environment (Render > Environment). Secrets never leave the server.
 //  1. The default sender:  SMTP_HOST, SMTP_PORT (587), SMTP_USER, SMTP_PASS, optional SMTP_SECURE=true (port 465), MAIL_FROM, MAIL_REPLY_TO
@@ -65,6 +66,9 @@ export const explainMailError = (e, s = {}) => {
   return `${what} ${fix} [Technical detail: ${[code, raw].filter(Boolean).join(' - ').slice(0, 200)}]`;
 };
 
+// the bare address inside  "Name" <a@b.c>  (or the string itself)
+export const addressOf = (from) => { const m = /<([^>]+)>/.exec(String(from || '')); return (m ? m[1] : String(from || '')).trim(); };
+
 const transports = new Map();
 export const sendMail = async ({ to, subject, text, attachments, replyTo, sender, custom }) => {
   const all = senders();
@@ -74,7 +78,12 @@ export const sendMail = async ({ to, subject, text, attachments, replyTo, sender
   const key = `${s.id}|${s.host}|${s.port}|${s.user}|${s.pass}`;
   if (!transports.has(key)) transports.set(key, nodemailer.createTransport({ host: s.host, port: s.port, secure: s.secure, auth: { user: s.user, pass: s.pass }, connectionTimeout: 15000, greetingTimeout: 15000, socketTimeout: 60000 }));
   try {
-    return await transports.get(key).sendMail({ from: s.from, to, subject, text, attachments, replyTo: s.replyTo || replyTo || undefined });
+    // Each department's mails carry its own name and reply address; IT keeps the original behaviour.
+    const d = DEPARTMENTS.find((x) => x.code === currentDept());
+    const other = !custom && d && d.code !== 'IT';
+    const from = other ? `"${d.name} - CBIT eSutra" <${addressOf(s.from)}>` : s.from;
+    const reply = custom ? s.replyTo || replyTo : other ? d.replyTo || replyTo : d?.replyTo || s.replyTo || replyTo;
+    return await transports.get(key).sendMail({ from, to, subject, text, attachments, replyTo: reply || undefined });
   } catch (e) {
     const err = new Error(explainMailError(e, s));
     err.mailError = true;

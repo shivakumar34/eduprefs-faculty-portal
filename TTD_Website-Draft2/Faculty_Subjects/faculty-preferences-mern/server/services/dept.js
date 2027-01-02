@@ -13,7 +13,7 @@ export const BUILT_IN_DEPARTMENTS = DEPARTMENTS.map((d) => ({ ...d, aliases: [..
 
 // Replaces the known departments in place (so every importer sees the change). IT can never be removed.
 export const setDepartments = (rows) => {
-  const list = rows.map((r) => ({ code: String(r.code).toUpperCase(), name: r.name, aliases: (r.aliases || []).map((a) => String(a).trim().toLowerCase().replace(/\s+/g, ' ')), allocationMode: r.allocationMode === 'direct' ? 'direct' : 'preferences' }));
+  const list = rows.map((r) => ({ code: String(r.code).toUpperCase(), name: r.name, aliases: (r.aliases || []).map((a) => String(a).trim().toLowerCase().replace(/\s+/g, ' ')), allocationMode: r.allocationMode === 'direct' ? 'direct' : 'preferences', replyTo: String(r.replyTo || '').trim().toLowerCase() }));
   if (!list.some((d) => d.code === DEFAULT_DEPT)) list.unshift(BUILT_IN_DEPARTMENTS.find((d) => d.code === DEFAULT_DEPT));
   DEPARTMENTS.splice(0, DEPARTMENTS.length, ...list);
 };
@@ -55,3 +55,6 @@ export const inDept = (users, dept = currentDept()) => users.filter((u) => belon
 
 // Department text to store on a new person: blank in IT (as it always was), the department's name elsewhere.
 export const deptNameFor = (dept = currentDept()) => (dept === DEFAULT_DEPT ? undefined : DEPARTMENTS.find((d) => d.code === dept)?.name);
+
+// What a department's mails say about themselves: "Dept. of IT", "Dept. of AIDS" (IT keeps its wording)
+export const deptMailLabel = (code = currentDept()) => `Dept. of ${knownCode(code) || DEFAULT_DEPT}`;

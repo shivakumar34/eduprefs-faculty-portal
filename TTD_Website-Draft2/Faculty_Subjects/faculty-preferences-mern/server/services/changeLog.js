@@ -54,7 +54,7 @@ const LINE = {
 };
 
 // Plain-text mail for one faculty member from their pending entries (oldest first)
-export const changeMailText = (name, entries, { portalUrl, note } = {}) => {
+export const changeMailText = (name, entries, { portalUrl, note, deptLabel = 'Dept. of IT' } = {}) => {
   const lines = entries.map((e) => `  ${LINE[e.action](e)}`);
   return [
     `Dear ${name || 'Faculty'},`,
@@ -66,6 +66,6 @@ export const changeMailText = (name, entries, { portalUrl, note } = {}) => {
     note ? `${String(note).trim()}\n` : '',
     `Please check your individual timetable in eSutra${portalUrl ? ` (${portalUrl})` : ''}.`,
     '',
-    'Timetable In-charge, Dept. of IT, CBIT',
+    `Timetable In-charge, ${deptLabel}, CBIT`,
   ].join('\n');
 };

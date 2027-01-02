@@ -9,6 +9,8 @@ const schema = new mongoose.Schema(
     aliases: { type: [String], default: [] },
     // 'preferences' = faculty fill preference forms and subjects are allocated (the IT way);
     // 'direct' = the in-charge picks the faculty for each subject themselves, no forms
+    // where replies to this department's mails go (its timetable in-charge / office); blank = the sender's own address
+    replyTo: { type: String, trim: true, lowercase: true, default: '' },
     allocationMode: { type: String, enum: ['preferences', 'direct'], default: 'preferences' },
   },
   { timestamps: true }

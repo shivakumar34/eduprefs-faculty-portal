@@ -19,7 +19,7 @@ const ModeSelect = ({ value, onChange }) => (
 
 const AdminDepartmentsPage = () => {
   const [list, setList] = useState([]);
-  const [form, setForm] = useState({ code: '', name: '', aliases: '', allocationMode: 'preferences' });
+  const [form, setForm] = useState({ code: '', name: '', aliases: '', allocationMode: 'preferences', replyTo: '' });
   const [editing, setEditing] = useState(null); // { code, name, aliases }
   const [busy, setBusy] = useState(false);
 
@@ -49,7 +49,7 @@ const AdminDepartmentsPage = () => {
   const save = async () => {
     setBusy(true);
     try {
-      await api.put(`/departments/${editing.code}`, { name: editing.name, aliases: editing.aliases, allocationMode: editing.allocationMode });
+      await api.put(`/departments/${editing.code}`, { name: editing.name, aliases: editing.aliases, allocationMode: editing.allocationMode, replyTo: editing.replyTo });
       done('Saved');
     } catch (err) { fail(err); } finally { setBusy(false); }
   };
@@ -73,6 +73,7 @@ const AdminDepartmentsPage = () => {
                     <div><Label>Name</Label><Input value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} /></div>
                     <div><Label>Other spellings (comma separated)</Label><Input value={editing.aliases} onChange={(e) => setEditing({ ...editing, aliases: e.target.value })} placeholder="ai&ds, ai and ds" /></div>
                     <div><Label>How subjects are allocated</Label><ModeSelect value={editing.allocationMode} onChange={(v) => setEditing({ ...editing, allocationMode: v })} /></div>
+                    <div><Label>Reply address for this department's mails</Label><Input type="email" value={editing.replyTo} onChange={(e) => setEditing({ ...editing, replyTo: e.target.value })} placeholder="timetable.incharge@cbit.ac.in (blank = the sender's own address)" /></div>
                     <div className="flex gap-2">
                       <Button size="sm" onClick={save} disabled={busy}><Check className="h-4 w-4 mr-1" /> Save</Button>
                       <Button size="sm" variant="outline" onClick={() => setEditing(null)}><X className="h-4 w-4 mr-1" /> Cancel</Button>
@@ -84,9 +85,10 @@ const AdminDepartmentsPage = () => {
                       <div className="font-semibold">{d.code} <span className="font-normal text-muted-foreground">- {d.name}</span></div>
                       <div className="text-xs text-muted-foreground">Spellings: {d.aliases.join(', ') || 'none'}</div>
                       <div className="text-xs text-muted-foreground">Allocation: {d.allocationMode === 'direct' ? 'in-charge assigns faculty directly' : 'preference forms and allocation'}</div>
+                      <div className="text-xs text-muted-foreground">Mail replies go to: {d.replyTo || "the sender's own address"}</div>
                     </div>
                     <div className="flex gap-2">
-                      <Button size="sm" variant="outline" onClick={() => setEditing({ code: d.code, name: d.name, aliases: d.aliases.join(', '), allocationMode: d.allocationMode || 'preferences' })}><Pencil className="h-4 w-4 mr-1" /> Edit</Button>
+                      <Button size="sm" variant="outline" onClick={() => setEditing({ code: d.code, name: d.name, aliases: d.aliases.join(', '), allocationMode: d.allocationMode || 'preferences', replyTo: d.replyTo || '' })}><Pencil className="h-4 w-4 mr-1" /> Edit</Button>
                       {d.code !== 'IT' && <Button size="sm" variant="outline" className="text-red-600" disabled={busy} onClick={() => remove(d)}><Trash2 className="h-4 w-4 mr-1" /> Delete</Button>}
                     </div>
                   </div>
@@ -106,6 +108,7 @@ const AdminDepartmentsPage = () => {
               </div>
               <div><Label>Other spellings (optional, comma separated)</Label><Input value={form.aliases} onChange={(e) => setForm({ ...form, aliases: e.target.value })} placeholder="cs, comp sci" /></div>
               <div><Label>How subjects are allocated</Label><ModeSelect value={form.allocationMode} onChange={(v) => setForm({ ...form, allocationMode: v })} /></div>
+              <div><Label>Reply address for mails (optional)</Label><Input type="email" value={form.replyTo} onChange={(e) => setForm({ ...form, replyTo: e.target.value })} placeholder="timetable.incharge@cbit.ac.in" /></div>
               <Button type="submit" disabled={busy}><Plus className="h-4 w-4 mr-1" /> Add department</Button>
             </form>
           </CardContent>

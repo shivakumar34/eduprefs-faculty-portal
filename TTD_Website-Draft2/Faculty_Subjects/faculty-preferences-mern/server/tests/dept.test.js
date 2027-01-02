@@ -120,3 +120,21 @@ test('each department keeps its allocation mode; the default is preference forms
     setDepartments(before);
   }
 });
+
+test('mails carry the department name and reply address; IT keeps its wording', async () => {
+  const { addressOf } = await import('../services/mailer.js');
+  const { deptMailLabel } = await import('../services/dept.js');
+  assert.equal(addressOf('"CBIT eSutra" <cbit.esutra@gmail.com>'), 'cbit.esutra@gmail.com');
+  assert.equal(addressOf('cbit.esutra@gmail.com'), 'cbit.esutra@gmail.com');
+  assert.equal(deptMailLabel('IT'), 'Dept. of IT');
+  assert.equal(deptMailLabel('AIDS'), 'Dept. of AIDS');
+  assert.equal(deptMailLabel('NOPE'), 'Dept. of IT');
+  const before = DEPARTMENTS.map((d) => ({ ...d }));
+  try {
+    setDepartments([...BUILT_IN_DEPARTMENTS, { code: 'CSE', name: 'Computer Science', aliases: [], replyTo: ' Head.CSE@cbit.ac.in ' }]);
+    assert.equal(DEPARTMENTS.find((d) => d.code === 'CSE').replyTo, 'head.cse@cbit.ac.in');
+    assert.equal(DEPARTMENTS.find((d) => d.code === 'IT').replyTo, '');
+  } finally {
+    setDepartments(before);
+  }
+});
