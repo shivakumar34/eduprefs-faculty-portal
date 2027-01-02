@@ -473,6 +473,25 @@ export default function TimetablePage() {
           )}
         </div>
 
+        {isAdmin && view !== 'workload' && (
+          <div className="rounded-lg border border-primary/30 bg-primary/5 p-3 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm">
+              <b>Already have this timetable in Excel?</b> Download the template, paste your periods into it and upload it. Every row is checked for clashes before anything is saved.
+            </p>
+            <Button
+              size="sm"
+              onClick={() => {
+                const el = document.getElementById('timetable-import');
+                el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                el?.classList.add('ring-2', 'ring-primary');
+                setTimeout(() => el?.classList.remove('ring-2', 'ring-primary'), 2500);
+              }}
+            >
+              <Upload className="w-4 h-4 mr-1" /> Import from Excel
+            </Button>
+          </div>
+        )}
+
         {view !== 'workload' && (
         <Card>
           <CardContent className="pt-4">
@@ -1216,7 +1235,7 @@ function ImportCard({ meta, params, onDone }) {
 
   const badge = { ok: 'secondary', warning: 'outline', error: 'destructive' };
   return (
-    <Card className="mt-4">
+    <Card id="timetable-import" className="mt-4 transition-shadow">
       <CardHeader>
         <CardTitle className="text-base">Fill in a template and import</CardTitle>
         <CardDescription>
